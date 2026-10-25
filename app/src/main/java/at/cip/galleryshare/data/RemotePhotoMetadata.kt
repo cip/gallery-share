@@ -21,7 +21,7 @@ class RemotePhotoMetadata(private val transport: HeadTransport = HttpHeadTranspo
     /** Reuse the URL validator and encoder in the existing read-only client. */
     fun probe(server: String, username: String, appPassword: String, path: String): Result {
         if (username.isBlank() || appPassword.isBlank()) return Result.NetworkError
-        val uri = java.net.URI(server.trim().trimEnd('/'))
+        val uri = try { java.net.URI(server.trim().trimEnd('/')) } catch (_: Exception) { return Result.NetworkError }
         if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null ||
             uri.query != null || uri.fragment != null) return Result.NetworkError
         val segments = path.split('/').filter { it.isNotEmpty() }
