@@ -8,6 +8,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import at.cip.galleryshare.data.NextcloudReadOnly
+import at.cip.galleryshare.data.NextcloudSettings
+import at.cip.galleryshare.data.SecureConnectionStore
 import java.util.concurrent.Executors
 
 /**
@@ -19,6 +21,8 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val store = SecureConnectionStore(this)
+        val saved = store.load()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (24 * resources.displayMetrics.density).toInt()
@@ -33,23 +37,52 @@ class SettingsActivity : Activity() {
         })
         val server = EditText(this).apply {
             hint = "https://cloud.example.org"
+            setText(saved?.server.orEmpty())
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         val user = EditText(this).apply {
             hint = "Nextcloud username"
+            setText(saved?.username.orEmpty())
             inputType = InputType.TYPE_CLASS_TEXT
         }
         val password = EditText(this).apply {
             hint = "Nextcloud app password"
+            setText(saved?.appPassword.orEmpty())
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+        val source = EditText(this).apply {
+            hint = "Source directory on Nextcloud (e.g. /Backup/Camera)"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(saved?.sourceDirectory.orEmpty())
+        }
+        val save = Button(this).apply { text = "Save configuration" }
+        val forget = Button(this).apply { text = "Forget configuration" }
         val status = TextView(this).apply {
-            text = "Test only: credentials are not stored. No file mutations."
+            text = if (saved == null) "Not configured. Connection test is read-only." else "Configuration stored securely on this device."
         }
         val check = Button(this).apply { text = "Check connection" }
-        listOf(server, user, password, check, status).forEach(layout::addView)
+        listOf(server, user, password, source, save, forget, check, status).forEach(layout::addView)
         setContentView(layout)
 
+        save.setOnClickListener {
+            try {
+                store.save(NextcloudSettings(
+                    server.text.toString(), user.text.toString(),
+                    password.text.toString(), source.text.toString()
+                ))
+                status.text = "Configuration saved securely."
+            } catch (_: Exception) {
+                status.text = "Could not save configuration. Check HTTPS URL, account and source folder."
+            }
+        }
+        forget.setOnClickListener {
+            store.clear()
+            server.text.clear()
+            user.text.clear()
+            password.text.clear()
+            source.text.clear()
+            status.text = "Configuration forgotten."
+        }
         check.setOnClickListener {
             val base = server.text.toString()
             val account = user.text.toString()
