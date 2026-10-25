@@ -34,9 +34,9 @@ This document records a **documentation-level integration**. It does not prove t
 
 The upstream toolkit continues to evolve. **Use stable `main` as a living reference**, not a frozen one-time import. Do not vendor or duplicate skill text here just to pin instructions; refer to upstream canonical sources and record the *exact commit consulted* in implementation PRs so historical decisions remain auditable.
 
-For each significant new feature or maintenance cycle:
+When starting new work, a quick informal browse of the upstream skills directory is usually enough to spot new or useful skills. For significant changes, use this lightweight guidance:
 
-1. Review the latest stable toolkit `main` skills relevant to the task. Compare with the previously documented integration baseline, if available, including changelog/commits and changes to testing, Android CI, artifact delivery and feedback procedures.
+1. Check the latest stable toolkit `main` skills list for additions or improvements. Read any relevant new skills; compare commits or changelogs only when that helps with a concrete change.
 2. Classify upstream changes as applicable immediately, requiring an app-specific migration, or not relevant. Check conflicts with product invariants and local skills first.
 3. Apply low-risk updated guidance when appropriate; for changes to CI, Android configuration, model-test infrastructure or project structure, create a focused Gallery Share issue and PR. Add regression tests and capture actual CI evidence before adoption.
 4. When newer toolkit guidance is only on `develop`, do **not** silently use it. Explicitly authorize the experimental branch and log its commit, or wait until it reaches stable `main`.
