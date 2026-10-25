@@ -8,9 +8,15 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import at.cip.galleryshare.domain.SelectionSession
+import at.cip.galleryshare.data.SecureConnectionStore
+import at.cip.galleryshare.data.SelectedImageName
+import at.cip.galleryshare.data.PhotoReadOnlyMatcher
+import at.cip.galleryshare.data.NextcloudReadOnly
+import java.util.concurrent.Executors
 
 /** Gallery Share receiver. Configuration is available separately from the launcher. */
 class ShareActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = selectedUris(intent)
@@ -36,7 +42,60 @@ class ShareActivity : Activity() {
             text = "Nextcloud settings"
             setOnClickListener { startActivity(Intent(this@ShareActivity, SettingsActivity::class.java)) }
         })
+        val result = TextView(this).apply {
+            text = "Configure your Nextcloud connection in Settings before checking the selected images."
+        }
+        val check = Button(this).apply {
+            text = "Check selected photos (read-only)"
+        }
+        layout.addView(check)
+        layout.addView(result)
         setContentView(layout)
+
+        check.setOnClickListener {
+            val settings = SecureConnectionStore(this).load()
+            if (settings == null) {
+                result.text = "Open Nextcloud settings and save the connection first."
+                return@setOnClickListener
+            }
+            val names = uris.map { SelectedImageName.get(contentResolver, it) }
+            if (uris.isEmpty()) {
+                result.text = "No images were provided."
+                return@setOnClickListener
+            }
+            check.isEnabled = false
+            result.text = "Checking cloud filename candidates…"
+            worker.execute {
+                val client = NextcloudReadOnly()
+                val lines = names.mapIndexed { index, name ->
+                    val candidate = PhotoReadOnlyMatcher.candidate(settings.sourceDirectory, name)
+                    if (candidate == null) {
+                        "Photo ${index + 1}: cannot determine a safe filename"
+                    } else {
+                        val status = client.checkFile(settings.server, settings.username, settings.appPassword, candidate)
+                        "Photo ${index + 1} (${name}): " + when (status) {
+                            NextcloudReadOnly.Result.Found -> "candidate exists (identity not verified)"
+                            NextcloudReadOnly.Result.Missing -> "not found at configured path; run FolderSync if needed"
+                            NextcloudReadOnly.Result.Unauthorized -> "permission denied"
+                            NextcloudReadOnly.Result.InvalidConfiguration -> "configuration invalid"
+                            NextcloudReadOnly.Result.NetworkError -> "network error"
+                            is NextcloudReadOnly.Result.RemoteError -> "HTTP ${status.status}"
+                        }
+                    }
+                }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        result.text = lines.joinToString("\n")
+                        check.isEnabled = true
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
     }
 
     private fun selectedUris(input: Intent?): List<Uri> {
