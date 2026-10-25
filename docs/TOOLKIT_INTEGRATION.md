@@ -29,3 +29,17 @@ Read the actual relevant `SKILL.md` in the selected branch before applying it. F
 - When a Gallery Share failure exposes a generalizable toolkit guidance problem, check existing upstream issues and `main`/`develop`, then use the upstream [rem-feedback](https://github.com/cip/rem-app-create/blob/main/skills/rem-feedback/SKILL.md) instructions. Publish a sanitized proposal **only with approval** and never attach real photos, tokens, private URLs, sensitive paths or user logs.
 
 This document records a **documentation-level integration**. It does not prove that upstream skills have been installed in an agent, that workflows have been migrated or that emulator tests have passed.
+
+## Keeping up with upstream changes
+
+The upstream toolkit continues to evolve. **Use stable `main` as a living reference**, not a frozen one-time import. Do not vendor or duplicate skill text here just to pin instructions; refer to upstream canonical sources and record the *exact commit consulted* in implementation PRs so historical decisions remain auditable.
+
+For each significant new feature or maintenance cycle:
+
+1. Review the latest stable toolkit `main` skills relevant to the task. Compare with the previously documented integration baseline, if available, including changelog/commits and changes to testing, Android CI, artifact delivery and feedback procedures.
+2. Classify upstream changes as applicable immediately, requiring an app-specific migration, or not relevant. Check conflicts with product invariants and local skills first.
+3. Apply low-risk updated guidance when appropriate; for changes to CI, Android configuration, model-test infrastructure or project structure, create a focused Gallery Share issue and PR. Add regression tests and capture actual CI evidence before adoption.
+4. When newer toolkit guidance is only on `develop`, do **not** silently use it. Explicitly authorize the experimental branch and log its commit, or wait until it reaches stable `main`.
+5. Report generalizable gaps to REM-APP-CREATE with its `rem-feedback` workflow and approval. Do not automatically merge toolkit changes back to the app or vice versa.
+
+A periodic upstream review (for example, alongside regular development maintenance) can help prevent drift. The review is advisory, not an automatic dependency upgrade. Do not assume the skill URLs are stable in content, and report when they move or disappear.
