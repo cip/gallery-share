@@ -68,18 +68,22 @@ class ShareActivity : Activity() {
             worker.execute {
                 val client = NextcloudReadOnly()
                 val lines = names.mapIndexed { index, name ->
-                    val candidate = PhotoReadOnlyMatcher.candidate(settings.sourceDirectory, name)
-                    if (candidate == null) {
-                        "Photo ${index + 1}: cannot determine a safe filename"
+                    val candidates = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
+                        .mapNotNull { PhotoReadOnlyMatcher.candidate(it, name) }
+                    if (candidates.isEmpty()) {
+                        "Photo ${index + 1}: invalid source folders or filename"
                     } else {
-                        val status = client.checkFile(settings.server, settings.username, settings.appPassword, candidate)
-                        "Photo ${index + 1} (${name}): " + when (status) {
-                            NextcloudReadOnly.Result.Found -> "candidate exists (identity not verified)"
-                            NextcloudReadOnly.Result.Missing -> "not found at configured path; run FolderSync if needed"
-                            NextcloudReadOnly.Result.Unauthorized -> "permission denied"
-                            NextcloudReadOnly.Result.InvalidConfiguration -> "configuration invalid"
-                            NextcloudReadOnly.Result.NetworkError -> "network error"
-                            is NextcloudReadOnly.Result.RemoteError -> "HTTP ${status.status}"
+                        val responses = candidates.map { it to client.checkFile(
+                            settings.server, settings.username, settings.appPassword, it
+                        ) }
+                        val found = responses.filter { it.second == NextcloudReadOnly.Result.Found }
+                        "Photo ${index + 1} (${name}): " + when {
+                            found.size > 1 -> "ambiguous: file exists in multiple configured folders"
+                            found.size == 1 -> "candidate exists at ${found.single().first} (identity not verified)"
+                            responses.any { it.second == NextcloudReadOnly.Result.Unauthorized } -> "permission denied"
+                            responses.any { it.second == NextcloudReadOnly.Result.NetworkError } -> "network error"
+                            responses.any { it.second is NextcloudReadOnly.Result.RemoteError } -> "server error"
+                            else -> "not found in configured folders; check FolderSync mapping or sync status"
                         }
                     }
                 }
