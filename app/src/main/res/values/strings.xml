@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Gallery Share</string>
+    <string name="intro">Select photos in your gallery, then share them through Gallery Share.</string>
+    <string name="selected_count">%1$d selected photo(s)</string>
+    <string name="prototype">Prototype: no network access, uploads, copying or publishing is implemented yet.</string>
+    <string name="unsupported">No supported image selection was received.</string>
+</resources>

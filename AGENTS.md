@@ -46,3 +46,9 @@ Validate Android multi-image share intent and managed Nextcloud API feasibility 
 ## Language
 
 All committed documentation, code comments, UI source strings (English default), issue and PR descriptions should be written in English. Localized UI can be added as proper translations.
+
+## Android build, emulator and model test workflow
+
+Before editing Android behavior, read [docs/BUILD_AND_CI.md](docs/BUILD_AND_CI.md), [.opencode/skills/android-share/SKILL.md](.opencode/skills/android-share/SKILL.md) and [.opencode/skills/model-tests/SKILL.md](.opencode/skills/model-tests/SKILL.md). For CI/APK handoffs read [.opencode/skills/run-ci/SKILL.md](.opencode/skills/run-ci/SKILL.md).
+
+Work in short-lived branches with reviewable PRs, verify the exact branch and commit, and **never autonomously merge**. Local Gradle checks are expected before push when tooling is available; if unavailable, explicitly disclose that and verify the actual pushed source in GitHub Actions instead. Emulator execution and real-device Samsung Gallery validation are separate gates. Keep all technical documentation, agent guidance and PR descriptions in English.
