@@ -4,16 +4,17 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import at.cip.galleryshare.domain.SelectionSession
 
-/** First thin Android share-target slice. No storage permissions or remote mutations. */
+/** Gallery Share receiver. Configuration is available separately from the launcher. */
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = selectedUris(intent)
-        val session = SelectionSession.from(uris.map(Uri::toString))
+        val selection = SelectionSession.from(uris.map(Uri::toString))
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (24 * resources.displayMetrics.density).toInt()
@@ -25,22 +26,23 @@ class ShareActivity : Activity() {
         })
         layout.addView(TextView(this).apply {
             textSize = 18f
-            text = if (session.photoIds.isEmpty()) getString(R.string.unsupported)
-                else getString(R.string.selected_count, session.photoIds.size)
+            text = if (selection.photoIds.isEmpty()) getString(R.string.unsupported)
+                else getString(R.string.selected_count, selection.photoIds.size)
         })
         layout.addView(TextView(this).apply {
-            text = getString(R.string.prototype)
+            text = "This prototype accepts gallery photos but does not copy, upload or publish them yet."
+        })
+        layout.addView(Button(this).apply {
+            text = "Nextcloud settings"
+            setOnClickListener { startActivity(Intent(this@ShareActivity, SettingsActivity::class.java)) }
         })
         setContentView(layout)
     }
 
     private fun selectedUris(input: Intent?): List<Uri> {
         if (input == null) return emptyList()
-        val action = input.action
-        val result = when (action) {
-            Intent.ACTION_SEND -> listOfNotNull(
-                androidx.corelessGetStream(input)
-            )
+        val result: List<Uri> = when (input.action) {
+            Intent.ACTION_SEND -> listOfNotNull(input.getParcelableExtra(Intent.EXTRA_STREAM))
             Intent.ACTION_SEND_MULTIPLE -> {
                 @Suppress("DEPRECATION")
                 input.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
@@ -48,13 +50,5 @@ class ShareActivity : Activity() {
             else -> emptyList()
         }
         return result.filter { it.scheme == "content" }.distinct()
-    }
-}
-
-private object androidx {
-    /** Android framework API used without extra dependencies. */
-    fun corelessGetStream(input: Intent): Uri? {
-        @Suppress("DEPRECATION")
-        return input.getParcelableExtra(Intent.EXTRA_STREAM)
     }
 }
