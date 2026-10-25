@@ -26,7 +26,8 @@ class SecureConnectionStore(context: Context) {
     private val prefs = context.getSharedPreferences("connection_v1", Context.MODE_PRIVATE)
     private val alias = "gallery_share_nextcloud_key_v1"
 
-    fun load(): NextcloudSettings? = try {
+    fun load(): NextcloudSettings? {
+        return try {
         val nonce = prefs.getString("iv", null) ?: return null
         val ciphertext = prefs.getString("data", null) ?: return null
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -40,6 +41,8 @@ class SecureConnectionStore(context: Context) {
     } catch (_: Exception) {
         // Keystore keys may be unavailable after restore or device changes.
         null
+    }
+
     }
 
     fun save(settings: NextcloudSettings) {
