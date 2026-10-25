@@ -48,12 +48,12 @@ class SecureConnectionStore(context: Context) {
     fun save(settings: NextcloudSettings) {
         require(settings.server.startsWith("https://"))
         require(settings.username.isNotBlank() && settings.appPassword.isNotBlank())
-        require(isValidSourceDirectory(settings.sourceDirectory))
+        require(sourceDirectories(settings.sourceDirectory).isNotEmpty())
         val json = org.json.JSONObject().apply {
             put("server", settings.server.trim().trimEnd('/'))
             put("username", settings.username.trim())
             put("password", settings.appPassword)
-            put("sourceDirectory", settings.sourceDirectory.trimEnd('/'))
+            put("sourceDirectory", settings.sourceDirectory.trim())
         }.toString()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -82,6 +82,11 @@ class SecureConnectionStore(context: Context) {
     }
 
     companion object {
+        fun sourceDirectories(input: String): List<String> {
+            val paths = input.lines().map(String::trim).filter(String::isNotEmpty)
+            return if (paths.isNotEmpty() && paths.size <= 20 && paths.all(::isValidSourceDirectory)) paths.distinct() else emptyList()
+        }
+
         fun isValidSourceDirectory(path: String): Boolean =
             path.startsWith("/") && path != "/" && !path.contains("//") &&
                 !path.contains('%') && !path.contains('\\') &&
