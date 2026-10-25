@@ -5,7 +5,7 @@ package at.cip.galleryshare.data
  * "SIZE_AGREES" is intentionally not a claim of cryptographic identity.
  */
 class PhotoCandidateResolver(private val probe: RemoteProbe) {
-    interface RemoteProbe {
+    fun interface RemoteProbe {
         fun find(path: String): RemoteEntry?
     }
 
