@@ -12,6 +12,9 @@ import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SelectedImageName
 import at.cip.galleryshare.data.PhotoReadOnlyMatcher
 import at.cip.galleryshare.data.NextcloudReadOnly
+import at.cip.galleryshare.data.RemotePhotoMetadata
+import at.cip.galleryshare.data.LocalPhotoSize
+import at.cip.galleryshare.data.PhotoCandidateResolver
 import java.util.concurrent.Executors
 
 /** Gallery Share receiver. Configuration is available separately from the launcher. */
@@ -59,6 +62,7 @@ class ShareActivity : Activity() {
                 return@setOnClickListener
             }
             val names = uris.map { SelectedImageName.get(contentResolver, it) }
+            val sizes = uris.map { LocalPhotoSize.bytes(contentResolver, it) }
             if (uris.isEmpty()) {
                 result.text = "No images were provided."
                 return@setOnClickListener
@@ -66,24 +70,38 @@ class ShareActivity : Activity() {
             check.isEnabled = false
             result.text = "Checking cloud filename candidates…"
             worker.execute {
-                val client = NextcloudReadOnly()
+                val client = RemotePhotoMetadata()
                 val lines = names.mapIndexed { index, name ->
-                    val candidates = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
-                        .mapNotNull { PhotoReadOnlyMatcher.candidate(it, name) }
-                    if (candidates.isEmpty()) {
-                        "Photo ${index + 1}: invalid source folders or filename"
+                    val roots = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
+                    val candidates = roots.mapNotNull { PhotoReadOnlyMatcher.candidate(it, name) }
+                    if (candidates.isEmpty() || candidates.size != roots.size) {
+                        "Photo ${index + 1}: invalid source mapping or filename"
                     } else {
-                        val responses = candidates.map { it to client.checkFile(
-                            settings.server, settings.username, settings.appPassword, it
-                        ) }
-                        val found = responses.filter { it.second == NextcloudReadOnly.Result.Found }
+                        val responses = candidates.map { path ->
+                            path to client.probe(settings.server, settings.username, settings.appPassword, path)
+                        }
+                        val hits = responses.mapNotNull { (path, response) ->
+                            (response as? RemotePhotoMetadata.Result.Present)?.let {
+                                path to PhotoCandidateResolver.RemoteEntry(it.size)
+                            }
+                        }.toMap()
+                        val outcome = PhotoCandidateResolver(
+                            PhotoCandidateResolver.RemoteProbe { path -> hits[path] }
+                        ).resolve(roots, name, sizes[index])
                         "Photo ${index + 1} (${name}): " + when {
-                            found.size > 1 -> "ambiguous: file exists in multiple configured folders"
-                            found.size == 1 -> "candidate exists at ${found.single().first} (identity not verified)"
-                            responses.any { it.second == NextcloudReadOnly.Result.Unauthorized } -> "permission denied"
-                            responses.any { it.second == NextcloudReadOnly.Result.NetworkError } -> "network error"
-                            responses.any { it.second is NextcloudReadOnly.Result.RemoteError } -> "server error"
-                            else -> "not found in configured folders; check FolderSync mapping or sync status"
+                            responses.any { it.second == RemotePhotoMetadata.Result.Unauthorized } ->
+                                "permission denied"
+                            responses.any { it.second == RemotePhotoMetadata.Result.NetworkError ||
+                                it.second is RemotePhotoMetadata.Result.HttpFailure } ->
+                                "network or server error"
+                            outcome == PhotoCandidateResolver.Outcome.Ambiguous ->
+                                "ambiguous: multiple cloud candidates"
+                            outcome == PhotoCandidateResolver.Outcome.Missing ->
+                                "not found in configured directories; check FolderSync mapping/status"
+                            outcome is PhotoCandidateResolver.Outcome.CandidateFound ->
+                                if (outcome.sizeAgrees) "filename and size agree (identity not proven)"
+                                else "filename candidate exists (size missing or differs; not verified)"
+                            else -> "cannot resolve photo"
                         }
                     }
                 }
