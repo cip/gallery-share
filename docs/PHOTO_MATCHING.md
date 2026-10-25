@@ -17,4 +17,4 @@ All checks remain read-only. FolderSync is never invoked or replaced.
 
 ## Current delivery boundary
 
-This change introduces the multi-root configuration parser and a tested, deterministic matching model. **The running app does not yet use remote byte-size metadata or the multi-root resolution model.** It still checks one configured path with HEAD and its UI must not claim verified matching. Wiring the metadata-capable network adapter and an explicit ambiguity UX is the next implementation step.
+This change introduces the multi-root configuration parser and a tested, deterministic matching model. **The running app now checks multiple configured directories using read-only HEAD**, and shows ambiguous results when the filename is found in more than one directory. It does **not yet use remote byte-size metadata or the size-aware model**. Wiring an actual metadata-capable network adapter and richer ambiguity UX is the next implementation step.
