@@ -51,8 +51,10 @@ class SettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val source = EditText(this).apply {
-            hint = "Source directory on Nextcloud (e.g. /Backup/Camera)"
-            inputType = InputType.TYPE_CLASS_TEXT
+            hint = "Source directories, one per line (e.g. /Backup/Camera)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setSingleLine(false)
+            minLines = 2
             setText(saved?.sourceDirectory.orEmpty())
         }
         val save = Button(this).apply { text = "Save configuration" }
