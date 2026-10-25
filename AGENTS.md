@@ -73,3 +73,9 @@ Model Android Sharesheet/URI/permission/lifecycle behavior and Nextcloud WebDAV/
 Keep the toolkit's own development and CI workflow separate from this app's. Issues in Gallery Share concern app behavior; propose generic reusable improvements upstream through the `rem-feedback` process, without publishing user images, credentials, private paths or logs. Do not automatically merge PRs.
 
 See [Toolkit integration](docs/TOOLKIT_INTEGRATION.md) for workflow boundaries and implementation guidance.
+
+## Evolving upstream toolkit
+
+REM-APP-CREATE is actively developed. Treat upstream links as **living guidance**, not as a one-time copy or a permanently pinned snapshot. At the beginning of substantial new work, re-read the relevant skills on upstream stable `main`, inspect the toolkit's published changes since the last integration review, and record the consulted commit in the app PR. Do not infer that every upstream change must be adopted: assess compatibility with Gallery Share's existing architecture, explicit safety invariants and working CI.
+
+If a useful upstream change requires adapting Gallery Share, open a focused app issue/PR with a migration plan and regression tests. Do not silently migrate CI, replace local skills, regenerate app scaffolding or switch to upstream `develop`. For urgent fixes already validated in `develop`, explicitly agree on the experimental reference and record its commit. Consider a lightweight recurring upstream review, but updates remain reviewed and intentional. Keep any upstream feedback loop separate from automatic upgrades.
