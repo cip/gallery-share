@@ -33,6 +33,9 @@ class SettingsActivity : Activity() {
             textSize = 23f
         })
         layout.addView(TextView(this).apply {
+            text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.BUILD_REVISION}"
+        })
+        layout.addView(TextView(this).apply {
             text = "Configure and test your connection here. Sharing starts from your existing Android gallery."
         })
         val server = EditText(this).apply {
