@@ -54,10 +54,14 @@ jobs:
           gradle-version: '8.9'
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb shell getprop sys.boot_completed
+            gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace || { adb logcat -d -t 1500 | grep -E 'FATAL EXCEPTION|AndroidRuntime|Instrumentation|galleryshare|TestRunner' | tail -n 180; exit 1; }
       - name: Instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
