@@ -18,12 +18,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Configure reproducible CI debug signing
+        env:
+          CI_DEBUG_KEYSTORE_BASE64: ${{ secrets.CI_DEBUG_KEYSTORE_BASE64 }}
+          CI_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.CI_DEBUG_KEYSTORE_PASSWORD }}
+          CI_DEBUG_KEY_PASSWORD: ${{ secrets.CI_DEBUG_KEY_PASSWORD }}
+          CI_DEBUG_KEY_ALIAS: ${{ secrets.CI_DEBUG_KEY_ALIAS }}
+        run: |
+          test -n "$CI_DEBUG_KEYSTORE_BASE64" || { echo "::error::Set CI_DEBUG_KEYSTORE_BASE64 and the three signing secrets; never publish an ephemeral-signed APK."; exit 1; }
+          test -n "$CI_DEBUG_KEYSTORE_PASSWORD" && test -n "$CI_DEBUG_KEY_PASSWORD" && test -n "$CI_DEBUG_KEY_ALIAS"
+          echo "$CI_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gallery-share-ci-debug.jks"
+          echo "CI_DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/gallery-share-ci-debug.jks" >> "$GITHUB_ENV"
+          echo "CI_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          keytool -list -keystore "$RUNNER_TEMP/gallery-share-ci-debug.jks" -storepass "$CI_DEBUG_KEYSTORE_PASSWORD" -alias "$CI_DEBUG_KEY_ALIAS" >/dev/null
       - name: Unit and model tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Lint
         run: gradle --no-daemon :app:lintDebug
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Confirm signed upgrade-capable APK
+        run: |
+          APK=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 3
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
