@@ -17,4 +17,4 @@ All checks remain read-only. FolderSync is never invoked or replaced.
 
 ## Current delivery boundary
 
-This change introduces the multi-root configuration parser and a tested, deterministic matching model. **The running app now checks multiple configured directories using read-only HEAD**, and shows ambiguous results when the filename is found in more than one directory. It does **not yet use remote byte-size metadata or the size-aware model**. Wiring an actual metadata-capable network adapter and richer ambiguity UX is the next implementation step.
+The app compares HEAD lengths across configured directories and reports ambiguity when size cannot narrow multiple hits to one. The [read-only diagnostic](NEXTCLOUD_READONLY.md) compares a candidate's advertised SHA-256 with the selected stream when available. It cannot authorize copying.
