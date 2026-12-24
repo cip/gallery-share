@@ -22,7 +22,7 @@ Build **a small, safe, public-ready Android sharing utility**, not a new gallery
 - Prefer dependency injection, pure domain rules, deterministic test fakes, and narrow APIs.
 - Use model-based and property tests for API sequencing and safety; virtual time instead of slow sleeps.
 - Keep test and build runtime appropriate for frequent CI.
-- Document important decisions and external compatibility assumptions.
+- Follow the [ADR workflow](docs/adr/README.md) for important architectural decisions and external compatibility assumptions. Check existing records before design work and link relevant ADRs in the PR.
 - Consider real-world permission and account variants; no hard-coded server URL, filename format, storage folder or device model.
 - Any PR changing file mutation code must explicitly report which safety properties/tests were exercised.
 

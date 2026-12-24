@@ -1,5 +1,7 @@
 # MVP and release roadmap
 
+See the [0.2.0 implementation plan](MVP_0.2.0.md) for the delivery sequence and acceptance checklist for phases 0 and 1.
+
 ## North star
 
 **From photos selected in the user's existing Android gallery to one cloud link, with no manual file browsing and no risk to originals.**

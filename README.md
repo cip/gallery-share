@@ -83,11 +83,11 @@ See [Product vision](docs/PRODUCT_VISION.md), [Architecture and security](docs/A
 
 ## Status
 
-**Concept and documentation only.** No Android implementation or verified Nextcloud/IONOS API integration has been delivered yet. The actual path/URI behavior of Samsung Gallery and the capabilities/permissions of managed Nextcloud need validation.
+The Android prototype accepts shared images and checks Nextcloud candidates by name and size. It does not yet copy or publish photos. See the [0.2.0 implementation plan](docs/MVP_0.2.0.md) for milestones and real-device acceptance criteria.
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for implementation rules and the definition of done. Contributions and issue reports are welcome once the development process is established.
+See [AGENTS.md](AGENTS.md) for implementation rules and the [architecture decision records](docs/adr/README.md) for decisions and their review workflow.
 
 ## License
 
