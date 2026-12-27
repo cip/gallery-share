@@ -1,6 +1,8 @@
 package at.cip.galleryshare
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.view.View
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -12,6 +14,8 @@ import at.cip.galleryshare.domain.SelectionSession
 import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.GalleryProbe
 import at.cip.galleryshare.data.ChecksumProbe
+import at.cip.galleryshare.data.ContentComparison
+import at.cip.galleryshare.data.ContentComparison.Result
 import at.cip.galleryshare.data.PhotoReadOnlyMatcher
 import at.cip.galleryshare.data.RemotePhotoMetadata
 import at.cip.galleryshare.data.PhotoCandidateResolver
@@ -20,6 +24,16 @@ import java.util.concurrent.Executors
 /** Gallery Share receiver. Configuration is available separately from the launcher. */
 class ShareActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
+    internal var consentDialog: AlertDialog? = null
+        private set
+    @Volatile private var comparison: ContentComparison? = null
+    @Volatile private var stopped = false
+
+    private fun stopCheck() {
+        stopped = true
+        comparison?.cancel()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = selectedUris(intent)
@@ -39,36 +53,79 @@ class ShareActivity : Activity() {
                 else getString(R.string.selected_count, selection.photoIds.size)
         })
         layout.addView(TextView(this).apply {
-            text = "This prototype accepts gallery photos but does not copy, upload or publish them yet."
+            setText(R.string.prototype)
         })
-        layout.addView(Button(this).apply {
+        val settingsButton = Button(this).apply {
             text = "Nextcloud settings"
             setOnClickListener { startActivity(Intent(this@ShareActivity, SettingsActivity::class.java)) }
-        })
+        }
         val result = TextView(this).apply {
-            text = "Check reads each image locally. With saved settings it also checks Nextcloud metadata."
+            text = getString(R.string.check_explainer)
         }
         val check = Button(this).apply {
-            text = "Check selected photos (read-only)"
+            setText(R.string.check_photos)
         }
         layout.addView(check)
+        val compare = Button(this).apply { setText(R.string.compare_content) }
+        val cancel = Button(this).apply {
+            setText(android.R.string.cancel)
+            visibility = View.GONE
+            setOnClickListener {
+                stopCheck()
+                isEnabled = false
+                result.setText(R.string.stopping)
+            }
+        }
+        layout.addView(cancel)
         layout.addView(result)
+        val report = TextView(this)
+        val diagnostics = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(compare)
+            addView(settingsButton)
+            addView(report)
+        }
+        layout.addView(Button(this).apply {
+            setText(R.string.show_details)
+            setOnClickListener {
+                val opening = diagnostics.visibility != View.VISIBLE
+                diagnostics.visibility = if (opening) View.VISIBLE else View.GONE
+                setText(if (opening) R.string.hide_details else R.string.show_details)
+            }
+        })
+        layout.addView(diagnostics)
         setContentView(ScrollView(this).apply { addView(layout) })
 
-        check.setOnClickListener {
+        fun runCheck(download: Boolean) {
+            if (!check.isEnabled || isDestroyed || isFinishing) return
             if (uris.isEmpty()) {
                 result.text = "No images were provided."
-                return@setOnClickListener
+                return
             }
+            stopped = false
             check.isEnabled = false
+            settingsButton.isEnabled = false
+            compare.isEnabled = false
+            cancel.visibility = View.VISIBLE
+            cancel.isEnabled = true
             result.text = "Checking images…"
+            report.text = ""
             worker.execute {
                 val settings = SecureConnectionStore(this).load()
+                val session = if (download && settings != null) ContentComparison(settings) else null
+                comparison = session
+                var matching = 0
+                var unreadable = 0
+                var missing = 0
                 val client = RemotePhotoMetadata()
                 val gallery = GalleryProbe(contentResolver)
                 val checksums = ChecksumProbe()
-                val lines = uris.mapIndexed { index, uri ->
-                    if (Thread.currentThread().isInterrupted) return@execute
+                val lines = uris.asSequence().takeWhile { !stopped }.mapIndexed { index, uri ->
+                    if (Thread.currentThread().isInterrupted) return@mapIndexed ""
+                    runOnUiThread {
+                        if (!stopped && !isDestroyed) result.text = getString(R.string.check_progress, index + 1, uris.size)
+                    }
                     val sample = gallery.inspect(uri)
                     val name = sample.name
                     val available = listOfNotNull(
@@ -77,19 +134,39 @@ class ShareActivity : Activity() {
                         "readable bytes".takeIf { sample.sha256 != null }
                     ).joinToString().ifEmpty { "none" }
                     val local = "Photo ${index + 1} • Available: $available\n"
-                    if (sample.accessDenied) return@mapIndexed local +
-                        "Read permission denied. Select the image again in your gallery."
-                    if (sample.sha256 == null) return@mapIndexed local +
-                        "Could not read the image (128 MiB limit). Try selecting it again."
+                    if (sample.sha256 == null) {
+                        unreadable++
+                        return@mapIndexed local + if (sample.accessDenied)
+                            "Read permission denied. Select the image again in your gallery."
+                        else "Incomplete read, size mismatch or 128 MiB limit exceeded."
+                    }
                     if (settings == null) return@mapIndexed local + "Set up Nextcloud to compare."
                     if (name == null) return@mapIndexed local + "No usable filename from gallery."
+                    if (stopped) return@mapIndexed ""
+                    if (session != null) {
+                        val outcome = session.compare(name, sample.size, sample.sha256)
+                        if (outcome == Result.MATCH) matching++
+                        if (outcome == Result.MISSING) missing++
+                        return@mapIndexed local + getString(when (outcome) {
+                            Result.MATCH -> R.string.content_match
+                            Result.DUPLICATE -> R.string.content_duplicate
+                            Result.DIFFERENT -> R.string.content_different
+                            Result.MISSING -> R.string.content_missing
+                            Result.UNKNOWN_SIZE -> R.string.content_size_unknown
+                            Result.LIMIT -> R.string.content_limit
+                            Result.DENIED -> R.string.content_denied
+                            Result.FAILED -> R.string.content_failure
+                            Result.CANCELLED -> R.string.cancelled
+                        })
+                    }
                     val roots = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
                     val candidates = roots.mapNotNull { PhotoReadOnlyMatcher.candidate(it, name) }
                     if (candidates.isEmpty() || candidates.size != roots.size) {
                         local + "Invalid source mapping or filename"
                     } else {
                         val responses = candidates.map { path ->
-                            if (Thread.currentThread().isInterrupted) return@execute
+                            if (stopped) return@mapIndexed ""
+                            if (Thread.currentThread().isInterrupted) return@mapIndexed ""
                             path to client.probe(settings.server, settings.username, settings.appPassword, path)
                         }
                         val hits = responses.mapNotNull { (path, response) ->
@@ -108,13 +185,19 @@ class ShareActivity : Activity() {
                                 "network or server error"
                             outcome == PhotoCandidateResolver.Outcome.Ambiguous ->
                                 "ambiguous: multiple cloud candidates"
-                            outcome == PhotoCandidateResolver.Outcome.Missing ->
+                            outcome == PhotoCandidateResolver.Outcome.Missing -> {
+                                missing++
                                 "not found in configured directories; check FolderSync mapping/status"
+                            }
                             outcome is PhotoCandidateResolver.Outcome.CandidateFound -> {
-                                if (Thread.currentThread().isInterrupted) return@execute
+                                if (stopped) return@mapIndexed ""
+                                if (Thread.currentThread().isInterrupted) return@mapIndexed ""
                                 val size = if (outcome.sizeAgrees) "Size agrees" else "Size missing or differs"
                                 val comparison = when (checksums.inspect(settings, outcome.candidate.path, sample.sha256)) {
-                                    ChecksumProbe.Observation.AGREES -> "SHA-256 agrees"
+                                    ChecksumProbe.Observation.AGREES -> {
+                                        if (outcome.sizeAgrees && hits.size == 1) matching++
+                                        "SHA-256 agrees"
+                                    }
                                     ChecksumProbe.Observation.DIFFERS -> "SHA-256 differs"
                                     ChecksumProbe.Observation.OTHER_ONLY -> "other checksums only"
                                     ChecksumProbe.Observation.ABSENT -> "no checksum supplied"
@@ -125,19 +208,42 @@ class ShareActivity : Activity() {
                             else -> "cannot resolve photo"
                         }
                     }
-                }
+                }.toList()
+                comparison = null
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        result.text = lines.joinToString("\n\n")
+                        val summary = getString(R.string.comparison_summary, matching, uris.size)
+                        result.text = when {
+                            stopped -> getString(R.string.cancelled)
+                            unreadable > 0 -> summary + "\n" + getString(R.string.reselect, unreadable)
+                            settings == null -> getString(R.string.setup_needed)
+                            missing > 0 -> summary + "\n" + getString(R.string.missing_photos, missing)
+                            matching < uris.size -> summary + "\n" + getString(R.string.unresolved)
+                            else -> summary
+                        }
+                        if (!stopped) report.text = lines.joinToString("\n\n")
                         check.text = "Check again"
                         check.isEnabled = true
+                        settingsButton.isEnabled = true
+                        compare.isEnabled = true
+                        cancel.visibility = View.GONE
                     }
                 }
             }
         }
+        check.setOnClickListener { runCheck(false) }
+        compare.setOnClickListener {
+            consentDialog = AlertDialog.Builder(this).setTitle(R.string.compare_content)
+                .setMessage(R.string.download_consent)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnDismissListener { consentDialog = null }
+                .setPositiveButton(R.string.compare_now) { _, _ -> runCheck(true) }.show()
+        }
     }
 
     override fun onDestroy() {
+        consentDialog?.dismiss()
+        stopCheck()
         worker.shutdownNow()
         super.onDestroy()
     }
