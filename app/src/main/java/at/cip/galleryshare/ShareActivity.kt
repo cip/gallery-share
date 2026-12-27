@@ -1,5 +1,6 @@
 package at.cip.galleryshare
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -7,7 +8,9 @@ import android.content.ClipboardManager
 import android.view.View
 import android.view.WindowManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
@@ -34,6 +37,7 @@ class ShareActivity : Activity() {
     internal var consentDialog: AlertDialog? = null
         private set
     @Volatile private var comparison: ContentComparison? = null
+    private var afterPermission: (() -> Unit)? = null
     @Volatile private var publisher: LinkPublisher? = null
     @Volatile private var stopped = false
 
@@ -153,7 +157,7 @@ class ShareActivity : Activity() {
                 }
             }
         }
-        create.setOnClickListener { runShare() }
+        create.setOnClickListener { withPhotoLocation(::runShare) }
 
         fun runCheck(download: Boolean) {
             if (!check.isEnabled || isDestroyed || isFinishing) return
@@ -292,14 +296,33 @@ class ShareActivity : Activity() {
                 }
             }
         }
-        check.setOnClickListener { runCheck(false) }
+        check.setOnClickListener { withPhotoLocation { runCheck(false) } }
         compare.setOnClickListener {
             consentDialog = AlertDialog.Builder(this).setTitle(R.string.compare_content)
                 .setMessage(R.string.download_consent)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setOnDismissListener { consentDialog = null }
-                .setPositiveButton(R.string.compare_now) { _, _ -> runCheck(true) }.show()
+                .setPositiveButton(R.string.compare_now) { _, _ -> withPhotoLocation { runCheck(true) } }.show()
         }
+    }
+
+    private fun locationAllowed() = Build.VERSION.SDK_INT < 29 ||
+        checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** Android strips location from shared photos without this permission. Photos without location still work. */
+    private fun withPhotoLocation(action: () -> Unit) {
+        if (locationAllowed()) return action()
+        if (afterPermission != null) return
+        afterPermission = action
+        requestPermissions(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION), 1)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        val action = afterPermission
+        afterPermission = null
+        // An empty result means the request was interrupted, not answered.
+        if (results.isNotEmpty()) action?.invoke()
     }
 
     private fun sendLink(link: String) = startActivity(Intent.createChooser(
@@ -345,7 +368,9 @@ class ShareActivity : Activity() {
             ).joinToString("\n") to outcome.link.url
             is LinkPublisher.Outcome.Unresolved -> listOfNotNull(
                 outcome.missing.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_missing, it.joinToString()) },
-                outcome.different.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_different, it.joinToString()) }
+                outcome.different.takeIf { it.isNotEmpty() }?.let {
+                    getString(if (locationAllowed()) R.string.link_different else R.string.link_location, it.joinToString())
+                }
             ).joinToString("\n\n") to null
             is LinkPublisher.Outcome.Failed -> text(outcome.reason.text())
         }

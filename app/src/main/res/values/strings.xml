@@ -38,7 +38,8 @@
     <string name="test_destination">Share folder, e.g. /GalleryShareTest/Shares</string>
     <string name="save_failed">Your entries look fine, but could not be stored securely on this device. Try again.</string>
     <string name="create_link">Create link</string>
-    <string name="link_explainer">Copies the photos in your Nextcloud and creates a link. Anyone with the link can view and download them. To check the photos, the app reads up to 256 MB from Nextcloud, which may use mobile data.</string>
+    <string name="link_explainer">Copies the photos in your Nextcloud and creates a link. Anyone with the link can view and download them. To check the photos, the app reads up to 256 MB from Nextcloud, which may use mobile data. Copies are unchanged originals, including any location data.</string>
+    <string name="link_location">Could not compare: %1$s. Android hides the location in these photos from this app. Allow access to photos and location for Gallery Share in Android settings, then try again.</string>
     <string name="link_setup">Open Details and settings, then Nextcloud settings, and enter the test photo folder and share folder.</string>
     <string name="link_copying">Copying photo %1$d of %2$d in Nextcloud…</string>
     <string name="link_checking">Comparing with Nextcloud…</string>
@@ -49,7 +50,7 @@
     <string name="copy_link">Copy link</string>
     <string name="link_copied">Link copied.</string>
     <string name="link_missing">Not in your Nextcloud test folder yet: %1$s. Run your usual sync, then tap Create link again.</string>
-    <string name="link_different">Nextcloud has a different version: %1$s. Sync again or check for edits.</string>
+    <string name="link_different">Nextcloud has a different version: %1$s. The photo was edited, or its upload removed location data or reduced the quality. Upload the original again.</string>
     <string name="link_unnamed">A photo has no usable filename. Select it again in your gallery.</string>
     <string name="link_limit">Too many photos for this preview. Select up to 100 photos and 256 MB.</string>
     <string name="link_destination_missing">The share folder does not exist in Nextcloud. Create it or check it under Nextcloud settings.</string>

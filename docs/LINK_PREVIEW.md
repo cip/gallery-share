@@ -20,6 +20,10 @@ Links stay active until removed or expired by the server. Remove test shares and
 
 Record the commit, app version, server version and outcome of each step. Leave out links, paths, photos and credentials.
 
-## Known uncertainty
+## Photo location
 
-Android may remove location data from photos before another app reads them. Those bytes then differ from the synced original at the same size, and the app reports a different version. Test photos with and without location data before changing the identity check or requesting another permission.
+Android removes location data from shared photos unless the app holds `ACCESS_MEDIA_LOCATION`. The bytes then differ from the synced original. The app therefore asks for this permission on the first check. On Android 17, a synthetic geotagged MediaStore photo with a temporary read grant returned changed bytes without the permission and exact bytes with it. `MediaStore.setRequireOriginal` failed for such a grant and is not used.
+
+Copies are unchanged originals, so recipients can read any location data in them.
+
+`OriginalPhotoTest` repeats this check on a device. Pass `photo` (MediaStore URI of a synthetic geotagged photo owned by another app) and `sha256` as instrumentation arguments. Without them it is skipped.

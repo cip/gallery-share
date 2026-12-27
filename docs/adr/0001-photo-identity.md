@@ -15,6 +15,8 @@ Use configured mappings, name and size to narrow the search. Prefer comparing a 
 
 Only verified sources may reach the copy adapter. Bind verification to the source version and verify the resulting copy before publication. If the required evidence is unavailable, stale or ambiguous, stop and explain the problem. Keep normal copying disabled until the verification strategy has been validated.
 
+Android strips location data from shared photos unless the app holds `ACCESS_MEDIA_LOCATION`. Three real gallery selections failed for this reason, and a [device check](../LINK_PREVIEW.md#photo-location) confirmed it. Request the permission instead of relaxing the comparison.
+
 ## Alternatives
 
 - Name and size alone are inexpensive but cannot distinguish equal-size edits.
