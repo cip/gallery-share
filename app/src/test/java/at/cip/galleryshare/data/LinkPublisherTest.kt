@@ -28,6 +28,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     private var linkCount = 0
     var reportedPermissions = 17
     var publicStatus = 200
+    var searchStatus = 207
     var beforeCopy: () -> Unit = {}
 
     enum class Fault { NONE, DROP_REQUEST, DROP_RESPONSE, SERVER_ERROR }
@@ -59,6 +60,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
         assertNotNull(request.header("Authorization"))
         if (url == "/nc/ocs/v2.php/cloud/user") return Triple(200, """{"ocs":{"data":{"id":"user"}}}""", null)
         if (url.startsWith("/nc/ocs/")) return Triple(200, ocs(request), null)
+        if (request.method == "SEARCH") return search(request)
         val path = path(url)
         return when (request.method) {
             "PROPFIND" -> if (path in sources) Triple(207, multistatus(entry(path, sources[path])), null)
@@ -90,6 +92,22 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
             }
             else -> throw AssertionError("Forbidden method ${request.method}")
         }
+    }
+
+    private fun search(request: Request): Triple<Int, String, String?> {
+        assertEquals("/nc/remote.php/dav/", request.url.encodedPath)
+        if (searchStatus != 207) return Triple(searchStatus, "", null)
+        val body = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+        fun values(tag: String) = Regex("<d:$tag>([^<]*)</d:$tag>").findAll(body).map { it.groupValues[1].replace("&amp;", "&") }.toList()
+        val root = values("href").single().removePrefix("/files/user")
+        val names = values("literal")
+        assertTrue(names.size <= 100)
+        if (root !in folders) return Triple(404, "", null)
+        // Like some databases, ignore case.
+        val hits = (sources + copies).filterKeys { path ->
+            path.startsWith("$root/") && names.any { it.equals(path.substringAfterLast('/'), ignoreCase = true) }
+        }.entries.take(values("nresults").single().toInt())
+        return Triple(207, multistatus(hits.joinToString("") { entry(it.key, it.value) }), null)
     }
 
     private fun ocs(request: Request): String {
@@ -133,7 +151,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
 }
 
 class LinkPublisherTest {
-    private val settings = NextcloudSettings("https://example.org/nc", "person@example.org", "secret", "/Camera", "/Test/Photos", "/Test/Shares")
+    private val settings = NextcloudSettings("https://example.org/nc", "person@example.org", "secret", "/Test/Photos", "/Test/Shares")
     private val names = listOf("a b.jpg", "party+1.jpg", "Ömä #2.jpg")
     private val cloud = FakeNextcloud(names)
     private val jobs = mutableMapOf<String, String>()
@@ -173,12 +191,61 @@ class LinkPublisherTest {
         SetupCheck(settings, ShareClient(settings, OkHttpClient.Builder().addInterceptor(handler).build())).run()
 
     @Test fun setupCheckNamesMissingFoldersWithoutChangingAnything() {
-        assertEquals(SetupCheck.Result.MissingFolders(listOf("/Camera")), check())
-        assertEquals(SetupCheck.Result.Ready(2), check(settings.copy(sourceDirectory = "")))
+        val both = settings.copy(sourceDirectory = "/Test/Photos\n/Camera")
+        assertEquals(SetupCheck.Result.MissingFolders(listOf("/Camera")), check(both))
+        assertEquals(ShareFailure.SOURCE_MISSING, failure(publisher(settings = both).publish(photos)))
         cloud.folders.add("/Camera")
-        assertEquals(SetupCheck.Result.Ready(1), check(settings.copy(testSource = "", testDestination = "")))
+        assertEquals(SetupCheck.Result.Ready(3, true), check(both))
+        assertEquals(SetupCheck.Result.Ready(1, true), check(settings.copy(shareDirectory = "")))
+        cloud.searchStatus = 405
+        assertEquals(SetupCheck.Result.Ready(2, false), check())
         assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
-        assertTrue(publisher(settings = settings.copy(sourceDirectory = "")).publish(photos) is Outcome.Shared)
+    }
+
+    /** Moves the fixture photos into month folders below one configured folder. */
+    private fun useMonthFolders() {
+        val contents = cloud.sources.values.toList()
+        cloud.sources.clear()
+        names.forEachIndexed { index, name -> cloud.sources["/Test/Photos/2026/2026-${10 + index}/$name"] = contents[index] }
+    }
+
+    @Test fun photosInMonthFoldersAreFoundWithoutChangingTheSettings() {
+        useMonthFolders()
+        cloud.sources["/Test/Photos/2025/A B.JPG"] = "other name on case-insensitive databases"
+        cloud.sources["/Test/Photos/2025/a b.jpg"] = "same name, other size"
+        val before = cloud.sources.toMap()
+        // Overlapping photo folders must not turn one file into two.
+        val nested = settings.copy(sourceDirectory = "/Test/Photos\n/Test/Photos/2026")
+        cloud.folders.add("/Test/Photos/2026")
+        assertTrue(publisher(settings = nested).publish(photos) is Outcome.Shared)
+        assertEquals(names.toSet(), cloud.files(cloud.links.single().getString("path")).keys)
+        assertEquals(before, cloud.sources)
+    }
+
+    @Test fun identicalNameAndSizeInTwoFoldersStopsWithBothPaths() {
+        useMonthFolders()
+        cloud.sources["/Test/Photos/Album/a b.jpg"] = cloud.sources.getValue("/Test/Photos/2026/2026-10/a b.jpg")
+        assertEquals(Outcome.Unresolved(ambiguous = listOf("/Test/Photos/2026/2026-10/a b.jpg", "/Test/Photos/Album/a b.jpg")),
+            publisher().publish(photos))
+        assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
+    }
+
+    @Test fun withoutServerSearchOnlyTheEnteredFoldersAreUsed() {
+        cloud.searchStatus = 405
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        jobs.clear()
+        useMonthFolders()
+        assertEquals(Outcome.Unresolved(missing = photos.map { it.name }, subfolders = false), publisher().publish(photos))
+    }
+
+    @Test fun truncatedSearchAndUnsupportedFolderNamesStop() {
+        useMonthFolders()
+        val content = cloud.sources.remove("/Test/Photos/2026/2026-10/a b.jpg")!!
+        cloud.sources["/Test/Photos/100% best/a b.jpg"] = content
+        assertEquals(ShareFailure.SOURCE_FOLDER, failure(publisher().publish(photos)))
+        repeat(500) { cloud.sources["/Test/Photos/$it/a b.jpg"] = content }
+        assertEquals(ShareFailure.TOO_MANY_MATCHES, failure(publisher().publish(photos)))
+        assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
     }
 
     @Test fun eachConnectionProblemHasItsOwnReason() {
@@ -281,7 +348,7 @@ class LinkPublisherTest {
         val other = settings.copy(username = "other")
         assertEquals(ShareManager.Overview(emptyList(), 1), manager(settings = other).overview())
         assertEquals(ShareManager.Result.Failed(ShareFailure.SETUP), manager(settings = other).remove(id))
-        val overlapping = settings.copy(sourceDirectory = "/Test/Shares", testDestination = "/Else")
+        val overlapping = settings.copy(sourceDirectory = "/Test/Shares", shareDirectory = "/Else")
         assertEquals(ShareManager.Result.Failed(ShareFailure.SETUP), manager(settings = overlapping).remove(id))
         jobs[id] = ShareRecord.decode(jobs.getValue(id)).copy(folder = "../Photos").encode()
         assertTrue(manager().remove(id) is ShareManager.Result.Failed)
@@ -350,13 +417,13 @@ class LinkPublisherTest {
     }
 
     @Test fun unsafeSetupLimitsAndCancellationStopBeforeAnyRequest() {
-        for (unsafe in listOf("/Test/Photos/Shares", "/camera/Shares", "/Test", "/Test/../Shares", "")) {
-            assertEquals(ShareFailure.SETUP, failure(publisher(settings = settings.copy(testDestination = unsafe)).publish(photos)))
+        for (unsafe in listOf("/Test/Photos/Shares", "/test/photos/Shares", "/Test", "/Test/../Shares", "")) {
+            assertEquals(ShareFailure.SETUP, failure(publisher(settings = settings.copy(shareDirectory = unsafe)).publish(photos)))
         }
         val many = (0..LinkPublisher.MAX_PHOTOS).map { LinkPublisher.Photo("$it.jpg", 1) }
         assertEquals(ShareFailure.LIMIT, failure(publisher().publish(many)))
         val sameName = listOf(LinkPublisher.Photo("a.jpg", 1), LinkPublisher.Photo("a.jpg", 2))
-        assertEquals(Outcome.Unresolved(emptyList(), listOf("a.jpg")), publisher().publish(sameName))
+        assertEquals(Outcome.Unresolved(sameName = listOf("a.jpg")), publisher().publish(sameName))
         val cancelled = publisher().apply { cancel() }
         assertEquals(ShareFailure.CANCELLED, failure(cancelled.publish(photos)))
         assertTrue(cloud.log.isEmpty())

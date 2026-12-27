@@ -110,7 +110,10 @@ class ShareActivity : Activity() {
         val diagnostics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            if (preview) addView(check)
+            if (preview) {
+                addView(TextView(this@ShareActivity).apply { setText(R.string.check_scope) })
+                addView(check)
+            }
             addView(compare)
             addView(settingsButton)
             addView(Button(this@ShareActivity).apply {
@@ -340,7 +343,7 @@ class ShareActivity : Activity() {
         fun text(id: Int) = getString(id) to null
         val store = SecureConnectionStore(this)
         val settings = store.load() ?: return text(R.string.setup_needed)
-        if (settings.testSource.isEmpty() || settings.testDestination.isEmpty()) return text(R.string.link_setup)
+        if (settings.shareDirectory.isEmpty()) return text(R.string.link_setup)
         var unreadable = 0
         val photos = uris.mapNotNull { uri ->
             if (stopped) return text(R.string.link_cancelled)
@@ -373,7 +376,10 @@ class ShareActivity : Activity() {
                 outcome.missing.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_missing, it.joinToString()) },
                 outcome.different.takeIf { it.isNotEmpty() }?.let {
                     getString(R.string.link_different, it.joinToString())
-                }
+                },
+                outcome.ambiguous.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_ambiguous, it.joinToString("\n")) },
+                outcome.sameName.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_same_name, it.joinToString()) },
+                getString(R.string.subfolders_unavailable).takeIf { !outcome.subfolders && outcome.missing.isNotEmpty() }
             ).joinToString("\n\n") to null
             is LinkPublisher.Outcome.Failed -> text(outcome.reason.text())
         }

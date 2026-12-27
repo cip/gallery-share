@@ -58,11 +58,10 @@ class ShareManager(
             cloud.removeLinks(record.folder)
             // List again after revocation, directly before the only delete.
             val present = cloud.list(record.folder).orEmpty()
-            val owned = present.all { (name, size) ->
-                if (record.files != null) record.files[name] == size
+            val owned = if (record.files != null) present.all { (name, size) -> record.files[name] == size }
                 // Without a file list, only delete what is demonstrably a copy of an existing original.
-                else size >= 0 && cloud.findSource(name, size) is ShareClient.Source.Verified
-            }
+                else present.isEmpty() || cloud.findSources(present.map { LinkPublisher.Photo(it.key, it.value) })
+                    .sources.values.all { it is ShareClient.Source.Verified || it is ShareClient.Source.Ambiguous }
             if (!owned) return@locked Result.FolderKept
             cloud.deleteFolder(record.folder)
             if (cloud.list(record.folder) != null) throw ShareStopped(ShareFailure.INCOMPLETE)
@@ -76,9 +75,9 @@ class ShareManager(
             try {
                 val record = journal.read(id)?.let(ShareRecord::decode) ?: return@synchronized Result.Removed
                 if (!record.belongsTo(settings)) throw ShareStopped(ShareFailure.SETUP)
-                val target = settings.copy(testDestination = record.destination ?: settings.testDestination)
+                val target = settings.copy(shareDirectory = record.destination ?: settings.shareDirectory)
                 try {
-                    TestFolders(target)
+                    ShareFolders(target)
                 } catch (_: IllegalArgumentException) {
                     throw ShareStopped(ShareFailure.SETUP)
                 }

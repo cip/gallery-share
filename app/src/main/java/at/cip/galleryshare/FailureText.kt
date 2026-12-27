@@ -14,6 +14,8 @@ internal fun ShareFailure.text(): Int = when (this) {
     ShareFailure.LIMIT -> R.string.link_limit
     ShareFailure.DENIED -> R.string.failure_denied
     ShareFailure.SOURCE_MISSING -> R.string.failure_source_missing
+    ShareFailure.SOURCE_FOLDER -> R.string.failure_source_folder
+    ShareFailure.TOO_MANY_MATCHES -> R.string.failure_too_many_matches
     ShareFailure.DESTINATION_MISSING -> R.string.link_destination_missing
     ShareFailure.NO_SPACE -> R.string.link_no_space
     ShareFailure.SOURCE_CHANGED -> R.string.link_source_changed

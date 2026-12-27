@@ -25,7 +25,15 @@ class LinkPublisher(
 
     sealed interface Outcome {
         data class Shared(val link: PublicLink, val count: Int) : Outcome
-        data class Unresolved(val missing: List<String>, val different: List<String>) : Outcome
+        data class Unresolved(
+            val missing: List<String> = emptyList(),
+            val different: List<String> = emptyList(),
+            /** Paths of photos found more than once. */
+            val ambiguous: List<String> = emptyList(),
+            /** Different selected photos with the same name. One folder cannot hold both. */
+            val sameName: List<String> = emptyList(),
+            val subfolders: Boolean = true
+        ) : Outcome
         data class Failed(val reason: ShareFailure) : Outcome
     }
 
@@ -48,11 +56,10 @@ class LinkPublisher(
     private fun run(photos: List<Photo>, progress: (SharingState) -> Unit): Outcome {
         if (photos.isEmpty()) throw ShareStopped(ShareFailure.EMPTY)
         if (photos.size > MAX_PHOTOS) throw ShareStopped(ShareFailure.LIMIT)
-        // One folder cannot hold two files with the same name, so at most one of them can be found.
-        val duplicates = photos.groupBy { TestFolders.nfc(it.name) }.filterValues { it.size > 1 }.keys
-        if (duplicates.isNotEmpty()) return Outcome.Unresolved(emptyList(), duplicates.toList())
+        val duplicates = photos.groupBy { ShareFolders.nfc(it.name) }.filterValues { it.size > 1 }.keys
+        if (duplicates.isNotEmpty()) return Outcome.Unresolved(sameName = duplicates.toList())
         val cloud = try {
-            TestFolders(settings)
+            ShareFolders(settings)
             if (http == null) ShareClient(settings) else ShareClient(settings, http)
         } catch (_: IllegalArgumentException) {
             throw ShareStopped(ShareFailure.SETUP)
@@ -60,7 +67,7 @@ class LinkPublisher(
         client = cloud
         if (cancelled) throw ShareStopped(ShareFailure.CANCELLED)
 
-        val expected = photos.associate { TestFolders.nfc(it.name) to it.size }
+        val expected = photos.associate { ShareFolders.nfc(it.name) to it.size }
         val id = jobId(photos)
         var job = journal.read(id)?.let(ShareRecord::decode)
         if (job?.linkAttempted == true && cloud.list(job.folder) == expected) {
@@ -76,15 +83,18 @@ class LinkPublisher(
             progress(state)
         }
         advance(Event.Check)
-        cloud.requireSourceFolder()
+        cloud.requireSourceFolders()
         cloud.requireDestination()
-        val sources = photos.associateWith { cloud.findSource(it.name, it.size) }
+        val lookup = cloud.findSources(photos)
+        val sources = lookup.sources
         advance(Event.Checked(sources.entries.associate { (photo, source) ->
             photo.key() to if (source is ShareClient.Source.Verified) Match.FOUND else Match.MISSING
         }))
         if (state.stage != Stage.READY) return Outcome.Unresolved(
             sources.filterValues { it == ShareClient.Source.Missing }.keys.map(Photo::name),
-            sources.filterValues { it == ShareClient.Source.Different }.keys.map(Photo::name)
+            sources.filterValues { it == ShareClient.Source.Different }.keys.map(Photo::name),
+            sources.values.filterIsInstance<ShareClient.Source.Ambiguous>().flatMap { it.paths },
+            subfolders = lookup.subfolders
         )
 
         var present = job?.let { cloud.list(it.folder) }
@@ -94,14 +104,14 @@ class LinkPublisher(
             // Keep an abandoned folder in the list, because its link may still be active.
             if (job != null && (present != null || job.linkAttempted)) journal.write("old ${job.folder}", job.encode())
             job = ShareRecord(newFolder(), false, expected, System.currentTimeMillis(),
-                settings.server, settings.username, settings.testDestination)
+                settings.server, settings.username, settings.shareDirectory)
             journal.write(id, job.encode())
             present = null
         }
         val folder = requireNotNull(job).folder
         if (present == null) cloud.createFolder(folder)
         for ((photo, source) in sources) {
-            if (TestFolders.nfc(photo.name) !in present.orEmpty()) cloud.copy(source as ShareClient.Source.Verified, folder)
+            if (ShareFolders.nfc(photo.name) !in present.orEmpty()) cloud.copy(source as ShareClient.Source.Verified, folder)
             advance(Event.Copied(photo.key()))
         }
 
@@ -121,7 +131,7 @@ class LinkPublisher(
     }
 
     private fun jobId(photos: List<Photo>): String {
-        val account = listOf(settings.server, settings.username, settings.testSource, settings.testDestination)
+        val account = listOf(settings.server, settings.username, settings.shareDirectory)
         val key = (account + photos.map(Photo::key).sorted()).joinToString("\n")
         return requireNotNull(GalleryProbe.sha256(key.byteInputStream()))
     }

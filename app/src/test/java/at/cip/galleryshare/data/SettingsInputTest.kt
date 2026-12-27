@@ -7,7 +7,7 @@ import java.util.Random
 
 class SettingsInputTest {
     private val valid = NextcloudSettings("https://cloud.example.org", "user@example.org", "secret",
-        "/Fotos/2026/2026-12", "/GalleryShareTest/Photos", "/GalleryShareTest/Shares")
+        "/Fotos/2026/2026-12", "/GalleryShareTest/Shares")
 
     private fun kind(settings: NextcloudSettings) = SettingsInput.problem(SettingsInput.normalize(settings))?.kind
 
@@ -15,7 +15,7 @@ class SettingsInputTest {
         assertEquals(valid, SettingsInput.normalize(valid.copy(
             server = " cloud.example.org/index.php/apps/files ", username = " user@example.org ",
             sourceDirectory = "Fotos/2026/2026-12/\n\n /Fotos//2026/2026-12",
-            testSource = "GalleryShareTest/Photos", testDestination = " GalleryShareTest/Shares/ ")))
+            shareDirectory = " GalleryShareTest/Shares/ ")))
         assertEquals("https://cloud.example.org/nc", SettingsInput.server("HTTPS://cloud.example.org/nc/"))
         assertEquals("", SettingsInput.folder(" / "))
         assertNull(kind(valid))
@@ -26,13 +26,14 @@ class SettingsInputTest {
         assertEquals(Kind.SERVER_INSECURE, kind(valid.copy(server = "http://cloud.example.org")))
         assertEquals(Kind.SERVER_INVALID, kind(valid.copy(server = "cloud example")))
         assertEquals(Kind.USERNAME, kind(valid.copy(username = "")))
-        assertEquals(Kind.FOLDERS_MISSING, kind(valid.copy(sourceDirectory = "", testSource = "", testDestination = "")))
-        assertEquals(Kind.TEST_SOURCE_MISSING, kind(valid.copy(testSource = "")))
-        assertEquals(Kind.TEST_DESTINATION_MISSING, kind(valid.copy(testDestination = "")))
+        assertEquals(Kind.FOLDERS_MISSING, kind(valid.copy(sourceDirectory = "", shareDirectory = "")))
+        assertEquals(Kind.FOLDERS_MISSING, kind(valid.copy(sourceDirectory = "")))
+        assertEquals(Kind.SHARE_FOLDER_MISSING, kind(valid.copy(shareDirectory = "")))
+        assertNull(SettingsInput.problem(valid.copy(shareDirectory = ""), sharing = false))
         assertEquals(SettingsInput.Problem(Kind.FOLDER_INVALID, "/a/../b"),
-            SettingsInput.problem(valid.copy(testSource = "/a/../b")))
+            SettingsInput.problem(valid.copy(sourceDirectory = "/a/../b")))
         assertEquals(SettingsInput.Problem(Kind.OVERLAP, "/fotos", "/Fotos/2026/2026-12"),
-            SettingsInput.problem(valid.copy(testDestination = "/fotos")))
+            SettingsInput.problem(valid.copy(shareDirectory = "/fotos")))
     }
 
     @Test fun acceptedInputAlwaysMeetsTheSafetyRules() {
@@ -41,9 +42,9 @@ class SettingsInputTest {
         fun text() = (0..random.nextInt(6)).joinToString("") { parts[random.nextInt(parts.size)] }
         var accepted = 0
         repeat(20_000) {
-            val input = SettingsInput.normalize(valid.copy(sourceDirectory = text(), testSource = text(), testDestination = text()))
-            if (input.testSource.isNotEmpty() && SettingsInput.problem(input) == null) {
-                TestFolders(input)
+            val input = SettingsInput.normalize(valid.copy(sourceDirectory = text(), shareDirectory = text()))
+            if (SettingsInput.problem(input) == null) {
+                ShareFolders(input)
                 accepted++
             }
         }

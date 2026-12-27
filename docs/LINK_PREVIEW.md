@@ -4,17 +4,17 @@ Available only in the local preview build. See [ADR 0003](adr/0003-test-folder-l
 
 ## Set up once
 
-1. In Nextcloud, create two separate folders, for example `/GalleryShareTest/Photos` and `/GalleryShareTest/Shares`.
-2. Put copies of a few disposable gallery photos in the first folder. Keep the filenames and original quality.
-3. In Gallery Share, enter both folders in Nextcloud settings and save. The password can stay blank if one is already saved.
+1. In Nextcloud, create a share folder outside your photo folders, for example `/Shares`.
+2. In Gallery Share, open Nextcloud settings and enter your main photo folder, for example `/Photos`. Subfolders are included, so new month folders need no change.
+3. Enter the share folder and save. The password can stay blank if one is already saved. The check reports missing folders and whether the server can search subfolders.
 
 ## Test
 
-1. Select the same photos in the gallery, share to Gallery Share and tap **Create link**.
+1. Select photos from different months in the gallery, share to Gallery Share and tap **Create link**.
 2. Android's share sheet opens when the link is ready. Send the link through a messenger.
 3. Turn off the sender's phone or its network. Open the link on another device on a different network without signing in. Save one photo and download the full set.
-4. Repeat with a photo missing from the test folder. No folder or link should appear. Add it, then tap **Create link** again.
-5. Confirm the test photos in the first folder are unchanged.
+4. Repeat with a photo that is not synced yet. No folder or link should appear. Sync it, then tap **Create link** again.
+5. Confirm the original photos are unchanged.
 6. Open **My links**, remove the link and reopen it in the browser. It should no longer work. Confirm that only its copies disappeared from the share folder.
 
 Links stay active until removed or expired by the server.

@@ -19,24 +19,22 @@ import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
-/** Explicitly configured folders for disposable photos. The destination never overlaps any source. */
-class TestFolders(settings: NextcloudSettings) {
-    val source = settings.testSource
-    val destination = settings.testDestination
+/** Configured photo folders and the separate share folder. The two never overlap. */
+class ShareFolders(settings: NextcloudSettings) {
+    val sources = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
+    val destination = settings.shareDirectory
     private val safety: PathSafety
 
     init {
-        val sources = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
-        require(sources.isNotEmpty() || settings.sourceDirectory.isBlank())
-        val all = sources + source + destination
-        require(all.all { SecureConnectionStore.isValidSourceDirectory(it) && it == nfc(it) })
+        require(sources.isNotEmpty())
+        require((sources + destination).all { SecureConnectionStore.isValidSourceDirectory(it) && it == nfc(it) })
         // Some storage backends ignore case, so reject overlaps that differ only by case.
-        PathSafety((sources + source).map(String::lowercase), destination.lowercase())
-        safety = PathSafety(sources + source, destination)
+        PathSafety(sources.map(String::lowercase), destination.lowercase())
+        safety = PathSafety(sources, destination)
     }
 
-    fun sourceFile(name: String): String =
-        safety.requireSource(requireNotNull(PhotoReadOnlyMatcher.candidate(source, name)))
+    /** Accepts a file at any depth below a photo folder. */
+    fun sourceFile(path: String): String = safety.requireSource(path)
 
     fun shareFolder(folder: String): String {
         require(FOLDER.matches(folder))
@@ -54,7 +52,7 @@ class TestFolders(settings: NextcloudSettings) {
 
 enum class ShareFailure {
     SETUP, OFFLINE, CERTIFICATE, NOT_NEXTCLOUD, UNAVAILABLE, SIGN_IN, DENIED,
-    EMPTY, LIMIT, SOURCE_MISSING, DESTINATION_MISSING, NO_SPACE, SOURCE_CHANGED, INCOMPLETE,
+    EMPTY, LIMIT, SOURCE_MISSING, SOURCE_FOLDER, TOO_MANY_MATCHES, DESTINATION_MISSING, NO_SPACE, SOURCE_CHANGED, INCOMPLETE,
     LINK_DENIED, NOT_PUBLIC, NETWORK, CANCELLED
 }
 
@@ -85,17 +83,21 @@ data class PublicLink(val url: String, val expires: String?)
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     // Setup checks also run without test folders. Every write goes through this policy.
-    private val folders by lazy { TestFolders(settings) }
+    private val folders by lazy { ShareFolders(settings) }
     private val userId by lazy { send(NextcloudAccount.request(settings), NextcloudAccount::parse) }
     @Volatile private var active: Call? = null
     @Volatile var cancelled = false
         private set
 
     sealed interface Source {
-        data class Verified(val name: String, val etag: String) : Source
+        data class Verified(val path: String, val etag: String) : Source
         data object Missing : Source
         data object Different : Source
+        data class Ambiguous(val paths: List<String>) : Source
     }
+
+    /** [subfolders] is false if the server does not support searching below the photo folders. */
+    data class Lookup(val sources: Map<LinkPublisher.Photo, Source>, val subfolders: Boolean)
 
     fun cancel() {
         cancelled = true
@@ -103,24 +105,78 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     }
 
     /**
-     * Matches by filename in the configured folder and exact size, without downloading the photo.
+     * Matches by filename and exact size anywhere below the photo folders, using metadata only.
      * The ETag pins the observed version, so a file that changes before COPY is rejected.
      */
-    fun findSource(name: String, size: Long): Source {
-        val path = folders.sourceFile(name)
-        val entry = query(path, 0)?.single { it.path == davPath(path) } ?: return Source.Missing
-        if (entry.size != size) return Source.Different
-        val etag = entry.etag
+    fun findSources(photos: List<LinkPublisher.Photo>): Lookup {
+        val found = mutableMapOf<String, Entry>()
+        var subfolders = true
+        for (root in folders.sources) for (names in photos.map { ShareFolders.nfc(it.name) }.distinct().chunked(SEARCH_NAMES)) {
+            val base = davPath(root)
+            val hits = search(root, names) ?: names.flatMap { name ->
+                subfolders = false
+                val path = requireNotNull(PhotoReadOnlyMatcher.candidate(root, name))
+                query(path, 0).orEmpty().filter { it.path == davPath(path) }
+            }
+            // Nested photo folders can report the same file twice.
+            for (hit in hits) if (hit.size != FOLDER_SIZE) found[root + hit.path.removePrefix(base)] = hit
+        }
+        val byName = found.entries.groupBy { ShareFolders.nfc(it.key.substringAfterLast('/')) }
+        return Lookup(photos.associateWith { photo ->
+            val named = byName[ShareFolders.nfc(photo.name)].orEmpty()
+            val same = named.filter { it.value.size == photo.size }
+            when {
+                named.isEmpty() -> Source.Missing
+                same.isEmpty() -> Source.Different
+                same.size > 1 -> Source.Ambiguous(same.map { it.key }.sorted())
+                else -> verified(same.single().key, same.single().value.etag)
+            }
+        }, subfolders)
+    }
+
+    private fun verified(path: String, etag: String?): Source {
         if (etag == null || !etag.matches(Regex("\"[^\"]+\""))) throw ShareStopped(ShareFailure.NETWORK)
-        return Source.Verified(name, etag)
+        // Paths with these characters are never sent, because servers could decode them differently.
+        if ('%' in path || '\\' in path) throw ShareStopped(ShareFailure.SOURCE_FOLDER)
+        return Source.Verified(folders.sourceFile(path), etag)
+    }
+
+    /** Whether the server can search below [root]. Changes nothing. */
+    fun canSearch(root: String): Boolean = search(root, listOf("gallery-share-check.jpg")) != null
+
+    /** Files with one of [names] at any depth below [root], or null if the server does not support this. */
+    private fun search(root: String, names: List<String>): List<Entry>? {
+        fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val conditions = names.joinToString("") {
+            "<d:eq><d:prop><d:displayname/></d:prop><d:literal>${escape(it)}</d:literal></d:eq>"
+        }
+        // The server takes this path literally, without URL decoding.
+        val body = """<?xml version="1.0" encoding="UTF-8"?><d:searchrequest xmlns:d="DAV:"><d:basicsearch>""" +
+            "<d:select>$PROPS</d:select><d:from><d:scope><d:href>${escape("/files/$userId$root")}</d:href>" +
+            "<d:depth>infinity</d:depth></d:scope></d:from><d:where><d:or>$conditions</d:or></d:where><d:orderby/>" +
+            "<d:limit><d:nresults>$SEARCH_RESULTS</d:nresults></d:limit></d:basicsearch></d:searchrequest>"
+        val request = Request.Builder().url(settings.server.trim().trimEnd('/') + "/remote.php/dav/")
+            .header("Authorization", address(root).second)
+            .method("SEARCH", body.toRequestBody("text/xml; charset=utf-8".toMediaType())).build()
+        val base = davPath(root)
+        return send(request) { response ->
+            if (response.code in listOf(400, 403, 405, 501)) return@send null
+            if (response.code == 404) throw ShareStopped(ShareFailure.SOURCE_MISSING)
+            val entries = entries(response)
+            // A full page may hide further matches.
+            if (entries.size >= SEARCH_RESULTS) throw ShareStopped(ShareFailure.TOO_MANY_MATCHES)
+            require(entries.all { it.path.startsWith("$base/") })
+            // Databases may compare names without case.
+            entries.filter { ShareFolders.nfc(it.path.substringAfterLast('/')) in names }
+        }
     }
 
     fun requireDestination() {
         propfind(folders.destination, 0) ?: throw ShareStopped(ShareFailure.DESTINATION_MISSING)
     }
 
-    fun requireSourceFolder() {
-        propfind(folders.source, 0) ?: throw ShareStopped(ShareFailure.SOURCE_MISSING)
+    fun requireSourceFolders() {
+        if (!folders.sources.all(::folderExists)) throw ShareStopped(ShareFailure.SOURCE_MISSING)
     }
 
     fun signIn() {
@@ -136,8 +192,8 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         send(dav(folders.shareFolder(folder)).method("MKCOL", null).build()) { expect(it, 201) }
 
     fun copy(source: Source.Verified, folder: String) {
-        val target = address(folders.shareFile(folder, source.name)).first
-        val request = dav(folders.sourceFile(source.name)).method("COPY", null)
+        val target = address(folders.shareFile(folder, source.path.substringAfterLast('/'))).first
+        val request = dav(folders.sourceFile(source.path)).method("COPY", null)
             .header("Destination", target.toString())
             .header("Overwrite", "F")
             .header("If-Match", source.etag)
@@ -230,7 +286,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         return entries.filter { it.path != base }.associate {
             val name = it.path.removePrefix("$base/")
             require(it.path.startsWith("$base/") && '/' !in name)
-            TestFolders.nfc(name) to it.size
+            ShareFolders.nfc(name) to it.size
         }
     }
 
@@ -243,23 +299,27 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         val request = dav(path).method("PROPFIND", body).header("Depth", depth.toString()).build()
         return send(request) { response ->
             if (response.code == 404) return@send null
-            expect(response, 207)
-            val entries = davRoot(response.text(), 20_000).davChildren("response").map { item ->
-                val href = item.davChildren("href").single().textContent.trim()
-                require(href.startsWith("/") && !href.startsWith("//") && !href.contains("%2f", ignoreCase = true))
-                val properties = item.davChildren("propstat").single {
-                    it.davChildren("status").single().textContent.trim().split(' ').getOrNull(1) == "200"
-                }.davChildren("prop").single()
-                val folder = properties.davChildren("resourcetype").single().davChildren("collection").isNotEmpty()
-                Entry(
-                    URI(href).path.trimEnd('/'),
-                    if (folder) FOLDER_SIZE else properties.davChildren("getcontentlength").single().textContent.trim().toLong(),
-                    properties.davChildren("getetag").singleOrNull()?.textContent?.trim()
-                )
-            }
-            require(entries.map(Entry::path).distinct().size == entries.size)
-            entries
+            entries(response)
         }
+    }
+
+    private fun entries(response: Response): List<Entry> {
+        expect(response, 207)
+        val entries = davRoot(response.text(), 20_000).davChildren("response").map { item ->
+            val href = item.davChildren("href").single().textContent.trim()
+            require(href.startsWith("/") && !href.startsWith("//") && !href.contains("%2f", ignoreCase = true))
+            val properties = item.davChildren("propstat").single {
+                it.davChildren("status").single().textContent.trim().split(' ').getOrNull(1) == "200"
+            }.davChildren("prop").single()
+            val folder = properties.davChildren("resourcetype").single().davChildren("collection").isNotEmpty()
+            Entry(
+                URI(href).path.trimEnd('/'),
+                if (folder) FOLDER_SIZE else properties.davChildren("getcontentlength").single().textContent.trim().toLong(),
+                properties.davChildren("getetag").singleOrNull()?.textContent?.trim()
+            )
+        }
+        require(entries.map(Entry::path).distinct().size == entries.size)
+        return entries
     }
 
     private fun expect(response: Response, code: Int) {
@@ -303,8 +363,11 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     private companion object {
         const val FOLDER_SIZE = -1L
         const val MAX_TEXT = 1024 * 1024
-        const val PROPERTIES =
-            """<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop></d:propfind>"""
+        /** Nextcloud allows 100 conditions and returns 100 results unless a limit is given. */
+        const val SEARCH_NAMES = 25
+        const val SEARCH_RESULTS = 500
+        const val PROPS = "<d:prop><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop>"
+        const val PROPERTIES = """<d:propfind xmlns:d="DAV:">$PROPS</d:propfind>"""
         val defaultClient: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false).readTimeout(60, TimeUnit.SECONDS)
             .callTimeout(5, TimeUnit.MINUTES).build()

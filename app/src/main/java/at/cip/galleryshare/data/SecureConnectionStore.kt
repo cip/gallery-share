@@ -16,8 +16,7 @@ data class NextcloudSettings(
     val username: String,
     val appPassword: String,
     val sourceDirectory: String,
-    val testSource: String = "",
-    val testDestination: String = "",
+    val shareDirectory: String = "",
     /** Resolved from the server at runtime, never stored. */
     val userId: String = username
 )
@@ -38,8 +37,10 @@ class SecureConnectionStore(context: Context) {
         val json = org.json.JSONObject(decoded)
         NextcloudSettings(
             json.getString("server"), json.getString("username"),
-            json.getString("password"), json.getString("sourceDirectory"),
-            json.optString("testSource"), json.optString("testDestination")
+            json.getString("password"),
+            // Earlier previews could be configured with a test photo folder only.
+            json.getString("sourceDirectory").ifBlank { json.optString("testSource") },
+            json.optString("testDestination")
         )
     } catch (_: Exception) {
         // Keystore keys may be unavailable after restore or device changes.
@@ -51,15 +52,14 @@ class SecureConnectionStore(context: Context) {
     fun save(settings: NextcloudSettings) {
         require(settings.server.startsWith("https://"))
         require(settings.username.isNotBlank() && settings.appPassword.isNotBlank())
-        if (settings.testSource.isNotEmpty() || settings.testDestination.isNotEmpty()) TestFolders(settings)
+        if (settings.shareDirectory.isNotEmpty()) ShareFolders(settings)
         else require(sourceDirectories(settings.sourceDirectory).isNotEmpty())
         val json = org.json.JSONObject().apply {
             put("server", settings.server.trim().trimEnd('/'))
             put("username", settings.username.trim())
             put("password", settings.appPassword)
             put("sourceDirectory", settings.sourceDirectory.trim())
-            put("testSource", settings.testSource)
-            put("testDestination", settings.testDestination)
+            put("testDestination", settings.shareDirectory)
         }.toString()
         val (iv, data) = encrypt(json)
         check(prefs.edit().putString("iv", iv).putString("data", data).commit())

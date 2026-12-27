@@ -1,4 +1,4 @@
-# 0003 — Limit link sharing to configured test folders
+# 0003 — Share links from configured photo folders
 
 - Status: Proposed
 - Issue: [#8 — Safe copies](https://github.com/cip/gallery-share/issues/8), [#9 — One link](https://github.com/cip/gallery-share/issues/9)
@@ -7,11 +7,13 @@
 
 ## Context
 
-Copying and publication need live evidence before normal use. [ADR 0001](0001-photo-identity.md) defines how photos are matched.
+Sharing started with disposable test folders only. The maintainer then confirmed link creation and removal on the managed server (2026-12-27), so that restriction was lifted. [ADR 0001](0001-photo-identity.md) defines how photos are matched.
 
 ## Decision
 
-Only the local preview offers link sharing. It requires an explicit test photo folder and an existing, separate share folder. Neither is derived from the everyday source folders.
+Only the local preview offers link sharing. It requires at least one photo folder and an existing share folder outside all of them.
+
+Photos are found at any depth below the photo folders, so new month folders need no settings change. One WebDAV `SEARCH` per folder and 25 names returns path, size and ETag. A name and size found at more than one path stops the share and lists the paths, as [ADR 0001](0001-photo-identity.md) requires. A full result page also stops. If the server does not support `SEARCH`, only files directly in the entered folders are found, and the app says so.
 
 `ShareClient` is the only writer. It allows MKCOL and COPY strictly below the share folder and creation of a read-only link. It has no upload or MOVE. For each photo it compares filename and size and sends the observed ETag as `If-Match` with `Overwrite: F` on COPY. Before publication the folder must contain exactly the expected names and sizes. The link must be read-only, have no password and open without credentials.
 
@@ -21,7 +23,9 @@ An encrypted record stores the random folder name before MKCOL and the publicati
 
 ## Alternatives
 
-Uploading from the phone would create a second sync system.
+- Uploading from the phone would create a second sync system.
+- Listing every subfolder works without `SEARCH`, but transfers the metadata of the whole photo collection.
+- Deriving month folders from a name pattern would tie the app to one folder layout.
 
 ## Consequences
 
@@ -29,4 +33,4 @@ A run handles at most 100 photos and transfers only metadata. Stored copies are 
 
 ## Verification
 
-JVM tests run the production code against a stateful provider with lost requests, lost responses and server errors. Live checks must confirm `If-Match` on COPY, link permissions and anonymous access, and compare the source files before and after. Lift the folder restriction only after removal has been confirmed on the live server.
+JVM tests run the production code against a stateful provider with lost requests, lost responses and server errors. Live checks must confirm `If-Match` on COPY, link permissions and anonymous access, and compare the source files before and after. `SEARCH` has not been confirmed on the live server yet.

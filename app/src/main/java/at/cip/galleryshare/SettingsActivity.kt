@@ -71,15 +71,10 @@ class SettingsActivity : Activity() {
             setText(saved?.sourceDirectory.orEmpty())
         }
         val save = Button(this).apply { text = "Save configuration" }
-        val testSource = EditText(this).apply {
-            setHint(R.string.test_source)
+        val shareDirectory = EditText(this).apply {
+            setHint(R.string.share_folder)
             setSingleLine()
-            setText(saved?.testSource.orEmpty())
-        }
-        val testDestination = EditText(this).apply {
-            setHint(R.string.test_destination)
-            setSingleLine()
-            setText(saved?.testDestination.orEmpty())
+            setText(saved?.shareDirectory.orEmpty())
         }
         val preview = packageName.endsWith(".debug.pr14")
         val forget = Button(this).apply { text = "Forget configuration" }
@@ -89,17 +84,16 @@ class SettingsActivity : Activity() {
         val check = Button(this).apply { text = "Check connection" }
         listOf(server, user, password, source).forEach(layout::addView)
         if (preview) {
-            layout.addView(TextView(this).apply { setText(R.string.test_setup) })
-            layout.addView(testSource)
-            layout.addView(testDestination)
+            layout.addView(TextView(this).apply { setText(R.string.share_setup) })
+            layout.addView(shareDirectory)
         }
         listOf(save, check, status, forget).forEach(layout::addView)
         setContentView(ScrollView(this).apply { addView(layout) })
 
         fun currentSettings(): NextcloudSettings? {
             val entered = SettingsInput.normalize(NextcloudSettings(server.text.toString(), user.text.toString(), "",
-                source.text.toString(), testSource.text.toString(), testDestination.text.toString()))
-            SettingsInput.problem(entered)?.let {
+                source.text.toString(), shareDirectory.text.toString()))
+            SettingsInput.problem(entered, preview)?.let {
                 status.text = describe(it)
                 return null
             }
@@ -141,8 +135,7 @@ class SettingsActivity : Activity() {
             server.setText(settings.server)
             user.setText(settings.username)
             source.setText(settings.sourceDirectory)
-            testSource.setText(settings.testSource)
-            testDestination.setText(settings.testDestination)
+            shareDirectory.setText(settings.shareDirectory)
             startCheck(settings, getString(R.string.saved) + " ")
         }
         forget.setOnClickListener {
@@ -157,8 +150,7 @@ class SettingsActivity : Activity() {
                     password.text.clear()
                     password.setHint(R.string.password)
                     source.text.clear()
-                    testSource.text.clear()
-                    testDestination.text.clear()
+                    shareDirectory.text.clear()
                     status.text = "Configuration forgotten."
                 }.show()
         }
@@ -175,13 +167,13 @@ class SettingsActivity : Activity() {
         Kind.FOLDERS_MISSING -> R.string.input_folders_missing
         Kind.TOO_MANY_FOLDERS -> R.string.input_too_many
         Kind.FOLDER_INVALID -> R.string.input_folder_invalid
-        Kind.TEST_SOURCE_MISSING -> R.string.input_test_source
-        Kind.TEST_DESTINATION_MISSING -> R.string.input_test_destination
+        Kind.SHARE_FOLDER_MISSING -> R.string.input_share_folder
         Kind.OVERLAP -> R.string.input_overlap
     }, problem.first, problem.second)
 
     private fun checkSetup(settings: NextcloudSettings): String = when (val result = SetupCheck(settings).run()) {
-        is SetupCheck.Result.Ready -> getString(R.string.connection_ok, result.folders)
+        is SetupCheck.Result.Ready -> getString(R.string.connection_ok, result.folders) + "\n" +
+            getString(if (result.subfolders) R.string.subfolders_included else R.string.subfolders_unavailable)
         is SetupCheck.Result.MissingFolders ->
             getString(R.string.connection_missing, result.paths.joinToString("\n"))
         is SetupCheck.Result.Failed -> getString(result.reason.text())
