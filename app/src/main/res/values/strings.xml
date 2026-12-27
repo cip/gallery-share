@@ -1,25 +1,5 @@
 <resources>
-    <string name="check_photos">Check selected photos</string>
-    <string name="show_details">Details and settings</string>
-    <string name="hide_details">Hide details</string>
-    <string name="setup_needed">Open Details and settings to set up Nextcloud.</string>
-    <string name="missing_photos">%1$d missing from your source folders. Run your usual sync, then check again.</string>
-    <string name="unresolved">Some photos could not be matched reliably. See details for the reason.</string>
-    <string name="compare_content">Compare photo contents</string>
-    <string name="compare_now">Download and compare</string>
-    <string name="download_consent">Read up to 64 MiB from Nextcloud for this check? This can use mobile data. Matching filenames and sizes may include several files. The app compares SHA-256 in memory, saves no photos and makes no cloud changes.</string>
-    <string name="check_progress">Checking photo %1$d of %2$d…</string>
     <string name="stopping">Stopping after the current read…</string>
-    <string name="cancelled">Check cancelled. You can try again.</string>
-    <string name="comparison_summary">%1$d of %2$d photos have one matching file. No photos shared.</string>
-    <string name="content_match">One file matches by size and SHA-256.</string>
-    <string name="content_duplicate">Multiple identical files found. Check your source folders.</string>
-    <string name="content_different">Same filename, different size or content. Check for edits.</string>
-    <string name="content_missing">Missing from configured folders. Check your mapping or run your usual sync, then compare again.</string>
-    <string name="content_size_unknown">File size unavailable. Cannot compare safely.</string>
-    <string name="content_limit">64 MiB limit reached. Select fewer or smaller photos.</string>
-    <string name="content_denied">Nextcloud denied access. Check your account and permissions.</string>
-    <string name="content_failure">Could not complete the comparison. Check the connection and try again.</string>
     <string name="installed_version">Version %1$s (%2$d)</string>
     <string name="password">Nextcloud app password</string>
     <string name="keep_password">Leave blank to keep the saved password</string>
@@ -33,8 +13,6 @@
     <string name="share_folder">Share folder outside your photo folders, e.g. /GalleryShare</string>
     <string name="save_failed">Your entries look fine, but could not be stored securely on this device. Try again.</string>
     <string name="create_link">Create link</string>
-    <string name="link_explainer">Copies the photos in your Nextcloud and creates a link. Anyone with the link can view and download them. No photos are uploaded or downloaded. Copies are unchanged originals, including any location data.</string>
-    <string name="link_setup">Open Details and settings, then Nextcloud settings, and enter your photo folders and a share folder.</string>
     <string name="link_copying">Copying photo %1$d of %2$d in Nextcloud…</string>
     <string name="link_checking">Comparing with Nextcloud…</string>
     <string name="link_publishing">Creating link…</string>
@@ -98,7 +76,6 @@
     <string name="subfolders_unavailable">This server does not allow searching subfolders. Only photos directly in the entered folders are found, so enter the exact folder.</string>
     <string name="link_ambiguous">Found more than once in Nextcloud:\n%1$s\nKeep one of them, or enter a more specific photo folder in Nextcloud settings.</string>
     <string name="link_same_name">Several selected photos have the same name: %1$s. Share them in separate links.</string>
-    <string name="check_scope">These extra checks look only directly in your photo folders, not in subfolders. Create link includes subfolders.</string>
     <string name="share_folder_title">Share folder</string>
     <string name="use_folder">Use folder</string>
     <string name="use_anyway">Use anyway</string>
@@ -119,28 +96,6 @@
     <string name="check_connection">Check connection</string>
     <string name="forgotten">Settings removed from this app.</string>
     <string name="nextcloud_settings">Nextcloud settings</string>
-    <string name="check_again">Check again</string>
-    <string name="d_name">name</string>
-    <string name="d_size">size</string>
-    <string name="d_folder">relative folder</string>
-    <string name="d_bytes">readable content</string>
-    <string name="d_none">none</string>
-    <string name="d_photo">Photo %1$d • Available: %2$s</string>
-    <string name="d_denied">No permission to read this photo. Select it again in your gallery.</string>
-    <string name="d_unreadable">The photo could not be read completely, or it is larger than 128 MiB.</string>
-    <string name="d_invalid">A photo folder or this filename is not valid.</string>
-    <string name="d_ambiguous">Found in several photo folders.</string>
-    <string name="d_size_ok">Size matches</string>
-    <string name="d_size_bad">Size missing or different</string>
-    <string name="d_hash_ok">checksum matches</string>
-    <string name="d_hash_bad">checksum differs</string>
-    <string name="d_hash_other">Nextcloud has only another type of checksum</string>
-    <string name="d_hash_none">Nextcloud has no checksum</string>
-    <string name="d_hash_failed">checksum could not be checked</string>
-    <plurals name="selected_count">
-        <item quantity="one">%1$d photo selected</item>
-        <item quantity="other">%1$d photos selected</item>
-    </plurals>
     <plurals name="link_ready">
         <item quantity="one">Link ready for %1$d photo. You can send it now.</item>
         <item quantity="other">Link ready for %1$d photos. You can send it now.</item>
@@ -148,5 +103,14 @@
     <plurals name="link_title">
         <item quantity="one">%1$s · %2$d photo</item>
         <item quantity="other">%1$s · %2$d photos</item>
+    </plurals>
+    <string name="link_explainer">Anyone with the link can view and download the original photos, including location data if present.</string>
+    <string name="link_setup">Tap the gear and enter your photo folders and a share folder.</string>
+    <string name="set_up">Set up Nextcloud</string>
+    <string name="try_again">Try again</string>
+    <string name="more_photos">+%1$d</string>
+    <plurals name="share_title">
+        <item quantity="one">Share %1$d photo</item>
+        <item quantity="other">Share %1$d photos</item>
     </plurals>
 </resources>

@@ -6,6 +6,7 @@ import at.cip.galleryshare.domain.SharingReducer
 import at.cip.galleryshare.domain.SharingState
 import at.cip.galleryshare.domain.Stage
 import okhttp3.OkHttpClient
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -133,7 +134,7 @@ class LinkPublisher(
     private fun jobId(photos: List<Photo>): String {
         val account = listOf(settings.server, settings.username, settings.shareDirectory)
         val key = (account + photos.map(Photo::key).sorted()).joinToString("\n")
-        return requireNotNull(GalleryProbe.sha256(key.byteInputStream()))
+        return MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     companion object {

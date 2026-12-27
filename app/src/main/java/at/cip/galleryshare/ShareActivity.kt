@@ -1,343 +1,216 @@
 package at.cip.galleryshare
 
-import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.view.View
-import android.view.WindowManager
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Size
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.ProgressBar
 import android.widget.TextView
-import at.cip.galleryshare.domain.SelectionSession
-import at.cip.galleryshare.data.SecureConnectionStore
-import at.cip.galleryshare.data.GalleryProbe
-import at.cip.galleryshare.data.ChecksumProbe
-import at.cip.galleryshare.data.ContentComparison
-import at.cip.galleryshare.data.ContentComparison.Result
 import at.cip.galleryshare.data.LinkPublisher
-import at.cip.galleryshare.data.NextcloudAccount
 import at.cip.galleryshare.data.LocalPhotoSize
-import at.cip.galleryshare.data.PhotoReadOnlyMatcher
+import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SelectedImageName
-import at.cip.galleryshare.data.RemotePhotoMetadata
-import at.cip.galleryshare.data.shareFailure
+import at.cip.galleryshare.domain.SelectionSession
 import at.cip.galleryshare.domain.Stage
-import at.cip.galleryshare.data.PhotoCandidateResolver
 import java.util.concurrent.Executors
 
-/** Gallery Share receiver. Configuration is available separately from the launcher. */
+/** Receives photos from a gallery and shows a sheet above it to create and send one link. */
 class ShareActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
-    internal var consentDialog: AlertDialog? = null
-        private set
-    @Volatile private var comparison: ContentComparison? = null
-    private var afterPermission: (() -> Unit)? = null
+    private val thumbnails = Executors.newSingleThreadExecutor()
+    private lateinit var uris: List<Uri>
+    private lateinit var message: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var primary: Button
+    private lateinit var secondary: Button
+    private var busy = false
+    private var checkSetup = true
     @Volatile private var publisher: LinkPublisher? = null
     @Volatile private var stopped = false
 
-    private fun stopCheck() {
-        stopped = true
-        comparison?.cancel()
-        publisher?.cancel()
+    /** The link was handed to another app, so return to the gallery. */
+    private val sent = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = finish()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val uris = selectedUris(intent)
-        val selection = SelectionSession.from(uris.map(Uri::toString))
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (24 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
+        uris = selectedUris(intent)
+        setContentView(R.layout.share_sheet)
+        message = findViewById(R.id.message)
+        progress = findViewById(R.id.progress)
+        primary = findViewById(R.id.primary)
+        secondary = findViewById(R.id.secondary)
+        val count = SelectionSession.from(uris.map(Uri::toString)).photoIds.size
+        findViewById<TextView>(R.id.title).text = if (count == 0) getString(R.string.app_name)
+            else resources.getQuantityString(R.plurals.share_title, count, count)
+        findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        // An accidental tap beside the sheet must not interrupt copying.
+        val outside = findViewById<View>(R.id.outside)
+        outside.setOnClickListener { if (!busy) finish() }
+        val sheet = findViewById<View>(R.id.sheet)
+        val bottom = sheet.paddingBottom
+        @Suppress("DEPRECATION")
+        outside.setOnApplyWindowInsetsListener { _, insets ->
+            outside.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, 0)
+            sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, bottom + insets.systemWindowInsetBottom)
+            insets
         }
-        layout.addView(TextView(this).apply {
-            textSize = 23f
-            text = getString(R.string.app_name)
-        })
-        layout.addView(TextView(this).apply {
-            textSize = 18f
-            text = if (selection.photoIds.isEmpty()) getString(R.string.unsupported)
-                else resources.getQuantityString(R.plurals.selected_count, selection.photoIds.size, selection.photoIds.size)
-        })
-        layout.addView(TextView(this).apply {
-            setText(R.string.link_explainer)
-        })
-        val create = Button(this).apply {
-            setText(R.string.create_link)
-            isEnabled = uris.isNotEmpty()
+        if (savedInstanceState == null) sheet.post {
+            sheet.translationY = sheet.height.toFloat()
+            sheet.animate().translationY(0f).setDuration(200)
         }
-        val send = Button(this).apply {
-            setText(R.string.send_link)
-            visibility = View.GONE
-        }
-        val copy = Button(this).apply {
-            setText(R.string.copy_link)
-            visibility = View.GONE
-        }
-        val settingsButton = Button(this).apply {
-            text = getString(R.string.nextcloud_settings)
-            setOnClickListener { startActivity(Intent(this@ShareActivity, SettingsActivity::class.java)) }
-        }
-        val result = TextView(this)
-        val check = Button(this).apply {
-            setText(R.string.check_photos)
-        }
-        listOf(create, send, copy).forEach(layout::addView)
-        val compare = Button(this).apply { setText(R.string.compare_content) }
-        val cancel = Button(this).apply {
-            setText(android.R.string.cancel)
-            visibility = View.GONE
-            setOnClickListener {
-                stopCheck()
-                isEnabled = false
-                result.setText(R.string.stopping)
+        showThumbnails()
+        if (count == 0) show(getString(R.string.unsupported)) else showStart()
+        registerReceiver(sent, IntentFilter(sentAction()), RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!checkSetup || busy || uris.isEmpty()) return
+        checkSetup = false
+        worker.execute {
+            val ready = SecureConnectionStore(this).load() != null
+            runOnUiThread {
+                if (isFinishing || isDestroyed || busy) return@runOnUiThread
+                if (ready) showStart()
+                else show(getString(R.string.setup_needed_links), R.string.set_up, ::openSettings)
             }
         }
-        layout.addView(cancel)
-        layout.addView(result)
-        val report = TextView(this)
-        val diagnostics = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            addView(TextView(this@ShareActivity).apply { setText(R.string.check_scope) })
-            addView(check)
-            addView(compare)
-            addView(settingsButton)
-            addView(Button(this@ShareActivity).apply {
-                setText(R.string.my_links)
-                setOnClickListener { startActivity(Intent(this@ShareActivity, SharesActivity::class.java)) }
-            })
-            addView(report)
+    }
+
+    private fun showStart() = show(getString(R.string.link_explainer), R.string.create_link, ::createAndSend)
+
+    private fun show(text: String, first: Int? = null, onFirst: () -> Unit = {}, second: Int? = null, onSecond: () -> Unit = {}) {
+        message.text = text
+        progress.visibility = if (busy) View.VISIBLE else View.GONE
+        fun set(button: Button, label: Int?, action: () -> Unit) {
+            button.visibility = if (label == null) View.GONE else View.VISIBLE
+            button.isEnabled = true
+            label?.let(button::setText)
+            button.setOnClickListener { action() }
         }
-        layout.addView(Button(this).apply {
-            setText(R.string.show_details)
-            setOnClickListener {
-                val opening = diagnostics.visibility != View.VISIBLE
-                diagnostics.visibility = if (opening) View.VISIBLE else View.GONE
-                setText(if (opening) R.string.hide_details else R.string.show_details)
-            }
+        set(primary, first, onFirst)
+        set(secondary, second, onSecond)
+    }
+
+    private fun setBusy(value: Boolean) {
+        busy = value
+        findViewById<View>(R.id.settings).visibility = if (value) View.INVISIBLE else View.VISIBLE
+        if (value) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun createAndSend() {
+        if (busy || isFinishing) return
+        stopped = false
+        setBusy(true)
+        progress.isIndeterminate = true
+        show(getString(R.string.link_checking), second = android.R.string.cancel, onSecond = {
+            stopped = true
+            publisher?.cancel()
+            secondary.isEnabled = false
+            message.setText(R.string.stopping)
         })
-        layout.addView(diagnostics)
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
-
-        fun setBusy(busy: Boolean) {
-            listOf(check, compare, settingsButton).forEach { it.isEnabled = !busy }
-            create.isEnabled = !busy && uris.isNotEmpty()
-            cancel.isEnabled = busy
-            cancel.visibility = if (busy) View.VISIBLE else View.GONE
-            if (busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-
-        fun runShare() {
-            if (!create.isEnabled || isDestroyed || isFinishing) return
-            stopped = false
-            setBusy(true)
-            worker.execute {
-                val message = createLink(uris) { text -> runOnUiThread { if (!stopped) result.text = text } }
+        worker.execute {
+            val (text, link) = createLink(uris) { step, done, total ->
                 runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    setBusy(false)
-                    result.text = message.first
-                    val link = message.second ?: return@runOnUiThread
-                    create.visibility = View.GONE
-                    send.visibility = View.VISIBLE
-                    copy.visibility = View.VISIBLE
-                    send.setOnClickListener { sendLink(link) }
-                    copy.setOnClickListener {
-                        getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
-                        result.setText(R.string.link_copied)
-                    }
-                    if (hasWindowFocus()) sendLink(link)
+                    if (stopped || !busy) return@runOnUiThread
+                    message.text = step
+                    progress.isIndeterminate = total == 0
+                    progress.max = total
+                    progress.progress = done
                 }
             }
-        }
-        create.setOnClickListener { runShare() }
-
-        fun runCheck(download: Boolean) {
-            if (!check.isEnabled || isDestroyed || isFinishing) return
-            if (uris.isEmpty()) {
-                result.text = getString(R.string.unsupported)
-                return
-            }
-            stopped = false
-            setBusy(true)
-            result.text = getString(R.string.connection_checking)
-            report.text = ""
-            worker.execute {
-                var problem: Int? = null
-                val settings = SecureConnectionStore(this).load()?.let { saved ->
-                    try {
-                        NextcloudAccount.resolve(saved)
-                    } catch (error: Exception) {
-                        // Do not repeat a rejected sign-in for every photo.
-                        problem = shareFailure(error).text()
-                        null
-                    }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                setBusy(false)
+                if (link == null) {
+                    show(text, R.string.try_again, ::createAndSend)
+                    return@runOnUiThread
                 }
-                val session = if (download && settings != null) ContentComparison(settings) else null
-                comparison = session
-                var matching = 0
-                var unreadable = 0
-                var missing = 0
-                val client = RemotePhotoMetadata()
-                val gallery = GalleryProbe(contentResolver)
-                val checksums = ChecksumProbe()
-                val lines = uris.asSequence().takeWhile { !stopped }.mapIndexed { index, uri ->
-                    if (Thread.currentThread().isInterrupted) return@mapIndexed ""
-                    runOnUiThread {
-                        if (!stopped && !isDestroyed) result.text = getString(R.string.check_progress, index + 1, uris.size)
-                    }
-                    val sample = gallery.inspect(uri)
-                    val name = sample.name
-                    val available = listOfNotNull(
-                        getString(R.string.d_name).takeIf { name != null }, getString(R.string.d_size).takeIf { sample.size != null },
-                        getString(R.string.d_folder).takeIf { sample.hasDirectory },
-                        getString(R.string.d_bytes).takeIf { sample.sha256 != null }
-                    ).joinToString().ifEmpty { getString(R.string.d_none) }
-                    val local = getString(R.string.d_photo, index + 1, available) + "\n"
-                    if (sample.sha256 == null) {
-                        unreadable++
-                        return@mapIndexed local + if (sample.accessDenied)
-                            getString(R.string.d_denied)
-                        else getString(R.string.d_unreadable)
-                    }
-                    if (settings == null) return@mapIndexed local + getString(R.string.setup_needed_links)
-                    if (name == null) return@mapIndexed local + getString(R.string.link_unnamed)
-                    if (stopped) return@mapIndexed ""
-                    if (session != null) {
-                        val outcome = session.compare(name, sample.size, sample.sha256)
-                        if (outcome == Result.MATCH) matching++
-                        if (outcome == Result.MISSING) missing++
-                        return@mapIndexed local + getString(when (outcome) {
-                            Result.MATCH -> R.string.content_match
-                            Result.DUPLICATE -> R.string.content_duplicate
-                            Result.DIFFERENT -> R.string.content_different
-                            Result.MISSING -> R.string.content_missing
-                            Result.UNKNOWN_SIZE -> R.string.content_size_unknown
-                            Result.LIMIT -> R.string.content_limit
-                            Result.DENIED -> R.string.content_denied
-                            Result.FAILED -> R.string.content_failure
-                            Result.CANCELLED -> R.string.cancelled
-                        })
-                    }
-                    val roots = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
-                    val candidates = roots.mapNotNull { PhotoReadOnlyMatcher.candidate(it, name) }
-                    if (candidates.isEmpty() || candidates.size != roots.size) {
-                        local + getString(R.string.d_invalid)
-                    } else {
-                        val responses = candidates.map { path ->
-                            if (stopped) return@mapIndexed ""
-                            if (Thread.currentThread().isInterrupted) return@mapIndexed ""
-                            path to client.probe(settings.server, settings.username, settings.appPassword, path, settings.userId)
-                        }
-                        val hits = responses.mapNotNull { (path, response) ->
-                            (response as? RemotePhotoMetadata.Result.Present)?.let {
-                                path to PhotoCandidateResolver.RemoteEntry(it.size)
-                            }
-                        }.toMap()
-                        val outcome = PhotoCandidateResolver(
-                            PhotoCandidateResolver.RemoteProbe { path -> hits[path] }
-                        ).resolve(roots, name, sample.size)
-                        local + when {
-                            responses.any { it.second == RemotePhotoMetadata.Result.Unauthorized } ->
-                                getString(R.string.content_denied)
-                            responses.any { it.second == RemotePhotoMetadata.Result.NetworkError ||
-                                it.second is RemotePhotoMetadata.Result.HttpFailure } ->
-                                getString(R.string.content_failure)
-                            outcome == PhotoCandidateResolver.Outcome.Ambiguous ->
-                                getString(R.string.d_ambiguous)
-                            outcome == PhotoCandidateResolver.Outcome.Missing -> {
-                                missing++
-                                getString(R.string.content_missing)
-                            }
-                            outcome is PhotoCandidateResolver.Outcome.CandidateFound -> {
-                                if (stopped) return@mapIndexed ""
-                                if (Thread.currentThread().isInterrupted) return@mapIndexed ""
-                                val size = if (outcome.sizeAgrees) getString(R.string.d_size_ok) else getString(R.string.d_size_bad)
-                                val comparison = when (checksums.inspect(settings, outcome.candidate.path, sample.sha256)) {
-                                    ChecksumProbe.Observation.AGREES -> {
-                                        if (outcome.sizeAgrees && hits.size == 1) matching++
-                                        getString(R.string.d_hash_ok)
-                                    }
-                                    ChecksumProbe.Observation.DIFFERS -> getString(R.string.d_hash_bad)
-                                    ChecksumProbe.Observation.OTHER_ONLY -> getString(R.string.d_hash_other)
-                                    ChecksumProbe.Observation.ABSENT -> getString(R.string.d_hash_none)
-                                    ChecksumProbe.Observation.FAILED -> getString(R.string.d_hash_failed)
-                                }
-                                "$size; $comparison."
-                            }
-                            else -> getString(R.string.unresolved)
-                        }
-                    }
-                }.toList()
-                comparison = null
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        val summary = getString(R.string.comparison_summary, matching, uris.size)
-                        result.text = when {
-                            stopped -> getString(R.string.cancelled)
-                            unreadable > 0 -> summary + "\n" + getString(R.string.reselect, unreadable)
-                            problem != null -> getString(problem!!)
-                            settings == null -> getString(R.string.setup_needed)
-                            missing > 0 -> summary + "\n" + getString(R.string.missing_photos, missing)
-                            matching < uris.size -> summary + "\n" + getString(R.string.unresolved)
-                            else -> summary
-                        }
-                        if (!stopped) report.text = lines.joinToString("\n\n")
-                        check.text = getString(R.string.check_again)
-                        setBusy(false)
-                    }
-                }
+                show(text, R.string.send_link, { sendLink(link) }, R.string.copy_link, {
+                    getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
+                    message.setText(R.string.link_copied)
+                })
+                if (hasWindowFocus()) sendLink(link)
             }
-        }
-        check.setOnClickListener { withPhotoLocation { runCheck(false) } }
-        compare.setOnClickListener {
-            consentDialog = AlertDialog.Builder(this).setTitle(R.string.compare_content)
-                .setMessage(R.string.download_consent)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setOnDismissListener { consentDialog = null }
-                .setPositiveButton(R.string.compare_now) { _, _ -> withPhotoLocation { runCheck(true) } }.show()
         }
     }
 
-    private fun locationAllowed() = Build.VERSION.SDK_INT < 29 ||
-        checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    /** Android strips location from shared photos without this permission. Photos without location still work. */
-    private fun withPhotoLocation(action: () -> Unit) {
-        if (locationAllowed()) return action()
-        if (afterPermission != null) return
-        afterPermission = action
-        requestPermissions(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION), 1)
+    private fun openSettings() {
+        checkSetup = true
+        startActivity(Intent(this, SettingsActivity::class.java))
     }
 
-    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
-        super.onRequestPermissionsResult(code, permissions, results)
-        val action = afterPermission
-        afterPermission = null
-        // An empty result means the request was interrupted, not answered.
-        if (results.isNotEmpty()) action?.invoke()
+    private fun sentAction() = "$packageName.LINK_SENT"
+
+    private fun sendLink(link: String) {
+        val callback = PendingIntent.getBroadcast(this, 0, Intent(sentAction()).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link),
+            getString(R.string.send_link), callback.intentSender))
     }
 
-    private fun sendLink(link: String) = startActivity(Intent.createChooser(
-        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link),
-        getString(R.string.send_link)))
+    private fun showThumbnails() {
+        val row = findViewById<LinearLayout>(R.id.thumbnails)
+        val density = resources.displayMetrics.density
+        val size = (56 * density).toInt()
+        fun add(view: View) = row.addView(view, LinearLayout.LayoutParams(size, size).apply { marginEnd = (8 * density).toInt() })
+        val shown = if (uris.size <= THUMBNAILS) uris else uris.take(THUMBNAILS - 1)
+        for (uri in shown) {
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundResource(R.drawable.thumbnail)
+                clipToOutline = true
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            add(image)
+            thumbnails.execute {
+                // Only decoration: a photo without a preview keeps its empty tile.
+                val bitmap = runCatching { thumbnail(uri, size) }.getOrNull() ?: return@execute
+                runOnUiThread { image.setImageBitmap(bitmap) }
+            }
+        }
+        if (uris.size > shown.size) add(TextView(this).apply {
+            text = getString(R.string.more_photos, uris.size - shown.size)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.thumbnail)
+        })
+    }
+
+    private fun thumbnail(uri: Uri, size: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT >= 29) return contentResolver.loadThumbnail(uri, Size(size, size), null)
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        options.inSampleSize = (minOf(options.outWidth, options.outHeight) / size).coerceAtLeast(1)
+        options.inJustDecodeBounds = false
+        return contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    }
 
     /** Runs on the worker. Returns the message to show and the link once it is complete and public. */
-    private fun createLink(uris: List<Uri>, progress: (String) -> Unit): Pair<String, String?> {
+    private fun createLink(uris: List<Uri>, progress: (String, Int, Int) -> Unit): Pair<String, String?> {
         fun text(id: Int) = getString(id) to null
         val store = SecureConnectionStore(this)
-        val settings = store.load() ?: return text(R.string.setup_needed)
+        val settings = store.load() ?: return text(R.string.setup_needed_links)
         if (settings.shareDirectory.isEmpty()) return text(R.string.link_setup)
         var unreadable = 0
         val photos = uris.mapNotNull { uri ->
@@ -354,10 +227,11 @@ class ShareActivity : Activity() {
         if (stopped) return text(R.string.link_cancelled)
         val outcome = session.publish(photos) { state ->
             when (state.stage) {
-                Stage.CHECKING -> progress(getString(R.string.link_checking))
-                Stage.READY -> progress(getString(R.string.link_copying, 1, state.selected.size))
-                Stage.COPYING -> progress(getString(R.string.link_copying, state.copied.size + 1, state.selected.size))
-                Stage.PUBLISHING -> progress(getString(R.string.link_publishing))
+                Stage.CHECKING -> progress(getString(R.string.link_checking), 0, 0)
+                Stage.READY -> progress(getString(R.string.link_copying, 1, state.selected.size), 0, state.selected.size)
+                Stage.COPYING -> progress(getString(R.string.link_copying,
+                    state.copied.size + 1, state.selected.size), state.copied.size, state.selected.size)
+                Stage.PUBLISHING -> progress(getString(R.string.link_publishing), 0, 0)
                 else -> Unit
             }
         }
@@ -381,9 +255,11 @@ class ShareActivity : Activity() {
     }
 
     override fun onDestroy() {
-        consentDialog?.dismiss()
-        stopCheck()
+        unregisterReceiver(sent)
+        stopped = true
+        publisher?.cancel()
         worker.shutdownNow()
+        thumbnails.shutdownNow()
         super.onDestroy()
     }
 
@@ -402,5 +278,9 @@ class ShareActivity : Activity() {
             (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
         }
         return streams.filter { it.scheme == "content" }.distinct()
+    }
+
+    private companion object {
+        const val THUMBNAILS = 5
     }
 }
