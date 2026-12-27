@@ -4,18 +4,37 @@ plugins {
 }
 
 android {
+    val previewKey = providers.gradleProperty("galleryPreviewKey").orNull
+    val previewCode = providers.gradleProperty("galleryPreviewCode").orNull?.toInt()
     namespace = "at.cip.galleryshare"
     compileSdk = 35
     defaultConfig {
         applicationId = "at.cip.galleryshare"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 1)
+        versionCode = if (previewKey != null) {
+            requireNotNull(previewCode).also { require(it in 2..2100000000) }
+        } else System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    if (previewKey != null) {
+        require(file(previewKey).isFile) { "Missing preview signing key" }
+        signingConfigs.create("localPreview") {
+            initWith(signingConfigs.getByName("debug"))
+            storeFile = file(previewKey)
+        }
+        sourceSets.getByName("debug").res.srcDir("src/localPreview/res")
+    }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            if (previewKey != null) {
+                applicationIdSuffix = ".debug.pr14"
+                signingConfig = signingConfigs.getByName("localPreview")
+                versionNameSuffix = "-preview"
+            }
+        }
         release { isMinifyEnabled = false }
     }
     compileOptions {
