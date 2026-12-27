@@ -11,11 +11,11 @@ Sharing started with disposable test folders only. The maintainer then confirmed
 
 ## Decision
 
-Only the local preview offers link sharing. It requires at least one photo folder and an existing share folder outside all of them.
+Only the local preview offers link sharing. It requires at least one photo folder and a share folder outside all of them. If the share folder is missing, the app creates it and any missing parent after the user agrees.
 
 Photos are found at any depth below the photo folders, so new month folders need no settings change. One WebDAV `SEARCH` per folder and 25 names returns path, size and ETag. A name and size found at more than one path stops the share and lists the paths, as [ADR 0001](0001-photo-identity.md) requires. A full result page also stops. If the server does not support `SEARCH`, only files directly in the entered folders are found, and the app says so.
 
-`ShareClient` is the only writer. It allows MKCOL and COPY strictly below the share folder and creation of a read-only link. It has no upload or MOVE. For each photo it compares filename and size and sends the observed ETag as `If-Match` with `Overwrite: F` on COPY. Before publication the folder must contain exactly the expected names and sizes. The link must be read-only, have no password and open without credentials.
+`ShareClient` is the only writer. It allows MKCOL and COPY strictly below the share folder and creation of a read-only link. It has no MOVE and never uploads photos. Its only upload is a fixed Readme in a newly created share folder, sent with `If-None-Match: *` so it never replaces a file. No share list is stored there, because the random folder names and Nextcloud's own link list already identify the shares. For each photo it compares filename and size and sends the observed ETag as `If-Match` with `Overwrite: F` on COPY. Before publication the folder must contain exactly the expected names and sizes. The link must be read-only, have no password and open without credentials.
 
 Removal works on recorded folders of the current account. It revokes and confirms the link first, lists the folder again, and deletes only that folder if every entry matches the recorded names and sizes. Shares from earlier previews have no file list, so every entry must match an existing original. Otherwise the folder stays. The record remains until the server confirms removal. If the folder was moved or renamed in Nextcloud, its link is found by the random folder name or recorded address and revoked, while the copies stay.
 

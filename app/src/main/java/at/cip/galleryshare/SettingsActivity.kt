@@ -20,6 +20,7 @@ import java.util.concurrent.Executors
 /** Connection settings are encrypted by SecureConnectionStore. */
 class SettingsActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private var dialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,18 +107,41 @@ class SettingsActivity : Activity() {
             return entered.copy(appPassword = secret)
         }
 
-        fun startCheck(settings: NextcloudSettings, prefix: String) {
-            status.text = prefix + getString(R.string.connection_checking)
+        /** Runs [work] on the worker with both buttons disabled, then [done] on the main thread. */
+        fun <T> background(work: () -> T, done: (T) -> Unit) {
             check.isEnabled = false
             save.isEnabled = false
             worker.execute {
-                val message = checkSetup(settings)
+                val result = work()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    status.text = prefix + message
                     check.isEnabled = true
                     save.isEnabled = true
+                    done(result)
                 }
+            }
+        }
+
+        fun startCheck(settings: NextcloudSettings, prefix: String) {
+            status.text = prefix + getString(R.string.connection_checking)
+            background({ SetupCheck(settings).run() }) { result ->
+                status.text = prefix + describe(result)
+                val folder = settings.shareDirectory
+                if (!preview || result !is SetupCheck.Result.MissingFolders || folder !in result.paths) return@background
+                dialog = AlertDialog.Builder(this).setTitle(R.string.create_share_folder)
+                    .setMessage(getString(R.string.confirm_create_folder, folder))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.create_folder) { _, _ ->
+                        status.setText(R.string.creating_folder)
+                        background({ SetupCheck(settings).createShareFolder(getString(R.string.readme_text)) }) { created ->
+                            when (created) {
+                                is SetupCheck.Creation.Created -> startCheck(settings, prefix + getString(
+                                    if (created.readme) R.string.folder_created else R.string.folder_created_no_readme) + "\n")
+                                is SetupCheck.Creation.Failed ->
+                                    status.text = withDetail(created.reason.text(), created.detail)
+                            }
+                        }
+                    }.show()
             }
         }
 
@@ -171,7 +195,7 @@ class SettingsActivity : Activity() {
         Kind.OVERLAP -> R.string.input_overlap
     }, problem.first, problem.second)
 
-    private fun checkSetup(settings: NextcloudSettings): String = when (val result = SetupCheck(settings).run()) {
+    private fun describe(result: SetupCheck.Result): String = when (result) {
         is SetupCheck.Result.Ready -> getString(R.string.connection_ok, result.folders) + "\n" +
             getString(if (result.subfolders) R.string.subfolders_included else R.string.subfolders_unavailable)
         is SetupCheck.Result.MissingFolders ->
@@ -180,6 +204,7 @@ class SettingsActivity : Activity() {
     }
 
     override fun onDestroy() {
+        dialog?.dismiss()
         worker.shutdownNow()
         super.onDestroy()
     }

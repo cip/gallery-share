@@ -39,6 +39,12 @@ class ShareFolders(settings: NextcloudSettings) {
     /** Accepts a file at any depth below a photo folder. */
     fun sourceFile(path: String): String = safety.requireSource(path)
 
+    val readme: String get() = safety.requireShareChild("$destination/Readme.md")
+
+    /** The share folder after its parent folders. */
+    fun destinationSteps(): List<String> =
+        destination.drop(1).split('/').runningFold("") { path, name -> "$path/$name" }.drop(1)
+
     fun shareFolder(folder: String): String {
         require(FOLDER.matches(folder))
         return safety.requireShareChild("$destination/$folder")
@@ -85,7 +91,8 @@ data class PublicLink(val url: String, val expires: String?)
 /**
  * The only component that writes to Nextcloud. It can create a folder, COPY a verified source version
  * into it without overwriting, and create a read-only link. DELETE is limited to such links and
- * folders, never the share folder itself or a photo folder. It has no upload or MOVE.
+ * folders, never the share folder itself or a photo folder. The only upload is a fixed Readme in the share
+ * folder. It never uploads photos and has no MOVE.
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     // Setup checks also run without test folders. Every write goes through this policy.
@@ -193,6 +200,19 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
 
     /** Names and sizes in an app folder, or null if it does not exist. Subfolders have size -1. */
     fun list(folder: String): Map<String, Long>? = propfind(folders.shareFolder(folder), 1)
+
+    /** Creates the configured share folder and any missing parent. Existing folders stay as they are. */
+    fun createDestination() {
+        for (path in folders.destinationSteps()) {
+            if (!folderExists(path)) send(dav(path).method("MKCOL", null).build()) { expect(it, 201) }
+        }
+    }
+
+    /** Explains the share folder to people browsing Nextcloud. Never replaces an existing file. */
+    fun writeReadme(text: String) {
+        val body = text.toRequestBody("text/markdown; charset=utf-8".toMediaType())
+        send(dav(folders.readme).header("If-None-Match", "*").put(body).build()) { if (it.code != 412) expect(it, 201) }
+    }
 
     fun createFolder(folder: String) =
         send(dav(folders.shareFolder(folder)).method("MKCOL", null).build()) { expect(it, 201) }

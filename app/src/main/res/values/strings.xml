@@ -1,4 +1,5 @@
-<resources>
+<!-- Only the Readme is translated so far. Remove the exception with the full German translation. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="check_explainer">Check which photos match files in Nextcloud. Nothing will be uploaded or shared.</string>
     <string name="check_photos">Check selected photos</string>
     <string name="show_details">Details and settings</string>
@@ -33,8 +34,8 @@
     <string name="prototype">Preview: checks photos only.</string>
     <string name="reselect">Could not read %1$d photo(s). Select them again in your gallery.</string>
     <string name="unsupported">No supported image selection was received.</string>
-    <string name="share_setup">Create the share folder in Nextcloud first. The app puts copies there for each link. It only reads your photo folders and never changes them.</string>
-    <string name="share_folder">Share folder outside your photo folders, e.g. /Shares</string>
+    <string name="share_setup">The app puts copies there for each link. It only reads your photo folders and never changes them.</string>
+    <string name="share_folder">Share folder outside your photo folders, e.g. /GalleryShare</string>
     <string name="save_failed">Your entries look fine, but could not be stored securely on this device. Try again.</string>
     <string name="create_link">Create link</string>
     <string name="link_explainer">Copies the photos in your Nextcloud and creates a link. Anyone with the link can view and download them. No photos are uploaded or downloaded. Copies are unchanged originals, including any location data.</string>
@@ -51,7 +52,7 @@
     <string name="link_different">Same name but different file size in Nextcloud: %1$s. The upload may be incomplete, or the photo was edited. Run your usual sync, then try again.</string>
     <string name="link_unnamed">A photo has no usable filename. Select it again in your gallery.</string>
     <string name="link_limit">Too many photos for this preview. Select up to 100.</string>
-    <string name="link_destination_missing">The share folder does not exist in Nextcloud. Create it or check it under Nextcloud settings.</string>
+    <string name="link_destination_missing">The share folder does not exist in Nextcloud. Tap Check connection under Nextcloud settings to create it.</string>
     <string name="link_no_space">Not enough free space in Nextcloud for the copies.</string>
     <string name="link_source_changed">A photo changed in Nextcloud while copying. Try again.</string>
     <string name="link_incomplete">Not all copies are complete, so no link was created. Try again.</string>
@@ -70,7 +71,7 @@
     <string name="input_folders_missing">Enter at least one photo folder.</string>
     <string name="input_too_many">Enter up to 20 photo folders.</string>
     <string name="input_folder_invalid">“%1$s” is not a valid folder. Folder names cannot be “.” or “..” or contain %% or \\.</string>
-    <string name="input_share_folder">Enter a share folder outside your photo folders, e.g. /Shares. Create it in Nextcloud first.</string>
+    <string name="input_share_folder">Enter a share folder outside your photo folders, e.g. /GalleryShare. The app can create it.</string>
     <string name="input_overlap">Share folder “%1$s” and photo folder “%2$s” overlap. Choose a share folder outside your photo folders.</string>
     <string name="connection_ok">Address and sign-in are correct. All %1$d folder(s) found.</string>
     <string name="connection_missing">Address and sign-in are correct, but these folders do not exist in Nextcloud:\n%1$s\nCheck the spelling and capital letters.</string>
@@ -105,4 +106,11 @@
     <string name="link_ambiguous">Found more than once in Nextcloud:\n%1$s\nKeep one of them, or enter a more specific photo folder in Nextcloud settings.</string>
     <string name="link_same_name">Several selected photos have the same name: %1$s. Share them in separate links.</string>
     <string name="check_scope">These extra checks look only directly in your photo folders, not in subfolders. Create link includes subfolders.</string>
+    <string name="create_share_folder">Create share folder?</string>
+    <string name="create_folder">Create</string>
+    <string name="confirm_create_folder">%1$s does not exist in Nextcloud yet. The app can create it and add a short Readme that explains the folder.</string>
+    <string name="creating_folder">Creating share folder…</string>
+    <string name="folder_created">Share folder created.</string>
+    <string name="folder_created_no_readme">Share folder created, but the Readme could not be saved. Sharing works without it.</string>
+    <string name="readme_text"># Gallery Share\n\nThe Gallery Share app keeps copies of photos here for links you have sent. Each link has its own subfolder. Your originals stay in your photo folders.\n\n- To end a link and delete its copies, use **My links** in the app.\n- If you delete a subfolder here, its link stops working.\n- Do not put your own files here or share this folder itself.\n- Leave this folder out of your photo sync. Otherwise the copies may appear in your gallery.\n</string>
 </resources>

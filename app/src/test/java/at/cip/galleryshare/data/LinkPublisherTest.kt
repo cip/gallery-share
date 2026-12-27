@@ -29,6 +29,8 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     var reportedPermissions = 17
     var publicStatus = 200
     var searchStatus = 207
+    var creatable = emptySet<String>()
+    var readme: String? = null
     var beforeCopy: () -> Unit = {}
 
     enum class Fault { NONE, DROP_REQUEST, DROP_RESPONSE, SERVER_ERROR }
@@ -67,7 +69,8 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 else if (path in folders) Triple(207, listing(path, request.header("Depth")!!), null)
                 else Triple(404, "", null)
             "MKCOL" -> {
-                assertTrue(path.startsWith("/Test/Shares/Photos "))
+                assertTrue(path, path.startsWith("/Test/Shares/Photos ") || path in creatable)
+                if (path.substringBeforeLast('/').let { it.isNotEmpty() && it !in folders }) return Triple(409, "", null)
                 if (folders.add(path)) Triple(201, "", null) else Triple(405, "", null)
             }
             "COPY" -> {
@@ -80,6 +83,13 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 val content = sources[path] ?: return Triple(404, "", null)
                 if (request.header("If-Match") != etag(content) || target in copies) return Triple(412, "", null)
                 copies[target] = content
+                Triple(201, "", null)
+            }
+            "PUT" -> {
+                assertEquals("/New/Gallery Share/Readme.md", path)
+                assertEquals("*", request.header("If-None-Match"))
+                if (readme != null) return Triple(412, "", null)
+                readme = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
                 Triple(201, "", null)
             }
             "DELETE" -> {
@@ -200,6 +210,26 @@ class LinkPublisherTest {
         cloud.searchStatus = 405
         assertEquals(SetupCheck.Result.Ready(2, false), check())
         assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
+    }
+
+    @Test fun shareFolderIsCreatedWithParentsAndNeverReplacesAReadme() {
+        val target = settings.copy(shareDirectory = "/New/Gallery Share")
+        fun setup(settings: NextcloudSettings = target) =
+            SetupCheck(settings, ShareClient(settings, OkHttpClient.Builder().addInterceptor(cloud).build()))
+        assertEquals(SetupCheck.Result.MissingFolders(listOf("/New/Gallery Share")), setup().run())
+        cloud.creatable = setOf("/New", "/New/Gallery Share")
+        cloud.fault = { if (it.method == "PUT") FakeNextcloud.Fault.SERVER_ERROR else FakeNextcloud.Fault.NONE }
+        assertEquals(SetupCheck.Creation.Created(readme = false), setup().createShareFolder("text"))
+        cloud.fault = { FakeNextcloud.Fault.NONE }
+        assertEquals(SetupCheck.Creation.Created(readme = true), setup().createShareFolder("text"))
+        assertEquals(SetupCheck.Creation.Created(readme = true), setup().createShareFolder("other"))
+        assertEquals("text", cloud.readme)
+        assertEquals(2, cloud.log.count { it == "MKCOL" })
+        assertEquals(SetupCheck.Result.Ready(2, true), setup().run())
+        cloud.log.clear()
+        assertEquals(SetupCheck.Creation.Failed(ShareFailure.SETUP, ""),
+            setup(settings.copy(shareDirectory = "/Test/Photos/New")).createShareFolder("text"))
+        assertTrue(cloud.log.none { it in listOf("MKCOL", "PUT") })
     }
 
     /** Moves the fixture photos into month folders below one configured folder. */
