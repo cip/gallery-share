@@ -1,29 +1,32 @@
 # 0001 — Verify photo identity before server-side copying
 
-- Status: Proposed
+- Status: Accepted
 - Issue: [#6 — Reliable photo identity and FolderSync directory mapping](https://github.com/cip/gallery-share/issues/6)
-- Decision date and review: Pending
+- Decision date and review: 2026-12-27, maintainer decision for [PR #16](https://github.com/cip/gallery-share/pull/16)
 - Supersedes / superseded by: None
 
 ## Context
 
-Gallery Share can compare filenames and byte counts. Different photos can have both in common. Publishing the wrong image would disclose private content. Samsung Gallery's available metadata and the target Nextcloud server's checksum support have not yet been established.
+Publishing the wrong image would disclose private content. The first link preview downloaded every cloud photo to compare SHA-256. That worked on the target server, but a party selection of 50 photos would transfer about 450 MB. This defeats sharing with less effort than a messenger. Photos are already synced to a known folder under their original names.
 
 ## Decision
 
-Use configured mappings, name and size to narrow the search. Prefer comparing a locally computed SHA-256 digest of the selected content with a trustworthy SHA-256 checksum for the current remote file. Require exactly one verified candidate. Do not treat an ETag as a content digest.
+Match by filename in the configured folder and exact byte size, using metadata only. Require exactly one match per photo. Never download or upload photos to share them.
 
-Only verified sources may reach the copy adapter. Bind verification to the source version and verify the resulting copy before publication. If the required evidence is unavailable, stale or ambiguous, stop and explain the problem. Keep normal copying disabled until the verification strategy has been validated.
+Pin the observed version with its ETag through `If-Match` on COPY. Check names and sizes of the complete copy before publication. Stop on a missing file, a different size, duplicate names or a missing ETag.
 
 ## Alternatives
 
-- Name and size alone are inexpensive but cannot distinguish equal-size edits.
-- Downloading remote candidates for byte comparison may work without server checksums but can transfer the entire selection. Assess bandwidth and privacy before adopting it.
+- Name alone would miss edits and incomplete uploads. Size costs nothing extra.
+- Comparing complete contents is stronger but transfers the entire selection. It remains available as an optional diagnostic.
+- Server checksums need no download, but availability depends on the upload client.
 
 ## Consequences
 
-Local hashing costs time and requires readable URI grants. Transformed gallery exports may differ from synced originals. Servers lacking suitable checksums may require a different approach. Existing candidate results must be rechecked before they can authorize a copy.
+Two different photos with the same name and byte size in the mapped folder cannot be told apart. The maintainer accepts this risk. Camera names contain the capture time, and edits normally change the size. Reconsider this for sources with generic names, and treat matches in more than one mapped folder as ambiguous.
+
+Matching works on size, so it does not need access to photo location data.
 
 ## Verification
 
-Use disposable files to test equal names and sizes with different content, missing checksums, duplicate matches, expired permissions and source changes between verification and COPY. Confirm checksum semantics and version handling on the managed server, and compare gallery-provided bytes with synced originals on the device. Revisit this proposal if the normal Samsung Gallery workflow cannot be verified reliably.
+Tests cover missing files, different sizes, duplicate names, source changes before COPY and that photos are never downloaded. The optional content comparison can check doubtful cases.

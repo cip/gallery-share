@@ -1,0 +1,3 @@
+<resources>
+    <string name="readme_text"># Gallery Share\n\nHier legt die App Gallery Share Kopien von Fotos ab, deren Link du verschickt hast. Jeder Link hat einen eigenen Unterordner. Deine Originale bleiben in deinen Fotoordnern.\n\n- Um einen Link zu beenden und seine Kopien zu löschen, nutze **My links** in der App.\n- Löschst du hier einen Unterordner, funktioniert sein Link nicht mehr.\n- Lege hier keine eigenen Dateien ab und gib diesen Ordner nicht selbst frei.\n- Nimm diesen Ordner von deiner Foto-Synchronisierung aus. Sonst können die Kopien in deiner Galerie auftauchen.\n\nAn der versteckten Datei `.gallery-share.json` erkennt die App, dass dieser Ordner ihr gehört.\n\nMehr zur App: https://github.com/cip/gallery-share\n</string>
+</resources>

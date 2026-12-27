@@ -6,6 +6,12 @@
 
 This is the *primary product definition*. Every feature decision should be judged against it.
 
+### Birthday party acceptance test
+
+After one-time setup, compare the sender's active work with sharing the same selection directly in WhatsApp. Count taps, typing, app switches and time requiring attention. The target is no extra sender effort. No naming, technical checks, cloud browsing or recipient setup should be required in the normal flow.
+
+The sender's job ends when the message is sent. Turn off the sender's phone. Later, on another network, a family member should be able to open the link in a mobile browser, browse the photos, save a favorite and download the whole set without help. No account, additional app, nearby device, pairing, VPN or changes to phone settings. Test with someone unfamiliar with Nextcloud. If they need instructions, record where they got stuck. A successful API response alone cannot establish this.
+
 ## Why existing workflows fail
 
 A user's photos may already have a reliable, scheduled upload into cloud storage. Yet sharing a handful of them often requires: finding them again in an unrelated folder hierarchy, creating a share folder, attempting to **copy** (not move), creating a link, and later cleaning up. An ambiguous/truncated copy-versus-move UI can cause catastrophic mistakes: moving originals into disposable share folders and deleting them during cleanup.

@@ -23,7 +23,7 @@ class GalleryProbe(private val resolver: ContentResolver) {
             } == true
         }.getOrDefault(false)
         val digest = try {
-            resolver.openInputStream(uri)?.use { sha256(it) }
+            resolver.openInputStream(uri)?.use { sha256(it, size) }
         } catch (_: SecurityException) {
             return Sample(name, size, directory, null, accessDenied = true)
         } catch (_: Exception) { null }
@@ -31,7 +31,7 @@ class GalleryProbe(private val resolver: ContentResolver) {
     }
 
     companion object {
-        fun sha256(input: InputStream): String? {
+        fun sha256(input: InputStream, expectedSize: Long? = null): String? {
             val digest = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(32768)
             var total = 0L
@@ -39,10 +39,12 @@ class GalleryProbe(private val resolver: ContentResolver) {
                 val count = input.read(buffer)
                 if (count < 0) break
                 total += count
-                if (count == 0 || total > 128L * 1024 * 1024) return null
+                if (count == 0 || total > 128L * 1024 * 1024 ||
+                    (expectedSize != null && total > expectedSize)) return null
                 digest.update(buffer, 0, count)
             }
-            if (total == 0L || Thread.currentThread().isInterrupted) return null
+            if (total == 0L || Thread.currentThread().isInterrupted ||
+                (expectedSize != null && total != expectedSize)) return null
             return digest.digest().joinToString("") { "%02x".format(it) }
         }
     }

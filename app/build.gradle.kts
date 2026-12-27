@@ -24,7 +24,6 @@ android {
             initWith(signingConfigs.getByName("debug"))
             storeFile = file(previewKey)
         }
-        sourceSets.getByName("debug").res.srcDir("src/localPreview/res")
     }
     buildTypes {
         debug {
@@ -48,6 +47,7 @@ android {
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")

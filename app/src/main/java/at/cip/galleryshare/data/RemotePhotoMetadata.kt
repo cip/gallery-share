@@ -18,8 +18,9 @@ class RemotePhotoMetadata(private val transport: HeadTransport = HttpHeadTranspo
         data class HttpFailure(val status: Int) : Result
     }
 
-    fun probe(server: String, username: String, appPassword: String, path: String): Result {
-        val (url, authorization) = davTarget(server, username, appPassword, path) ?: return Result.NetworkError
+    fun probe(server: String, username: String, appPassword: String, path: String,
+              userId: String = username): Result {
+        val (url, authorization) = davTarget(server, username, appPassword, path, userId) ?: return Result.NetworkError
         return try {
             val response = transport.head(url, authorization)
             when (response.status) {
@@ -47,15 +48,16 @@ class RemotePhotoMetadata(private val transport: HeadTransport = HttpHeadTranspo
     }
 }
 
-internal fun davTarget(server: String, username: String, password: String, path: String): Pair<String, String>? {
-    if (username.isBlank() || password.isBlank() || username in listOf(".", "..") ||
-        username.any { it in "/\\%:" }) return null
+internal fun davTarget(server: String, username: String, password: String, path: String,
+                       userId: String = username): Pair<String, String>? {
+    if (username.isBlank() || password.isBlank() || username.contains(':') ||
+        userId.isBlank() || userId in listOf(".", "..") || userId.any { it in "/\\%:" }) return null
     val uri = try { java.net.URI(server.trim().trimEnd('/')) } catch (_: Exception) { return null }
     if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null ||
         uri.query != null || uri.fragment != null || !SecureConnectionStore.isValidSourceDirectory(path)) return null
     fun encode(value: String) = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     val url = uri.toASCIIString() + "/remote.php/dav/files/" +
-        encode(username) + "/" + path.drop(1).split('/').joinToString("/", transform = ::encode)
+        encode(userId) + "/" + path.drop(1).split('/').joinToString("/", transform = ::encode)
     return url to "Basic " + Base64.getEncoder().encodeToString(
         "$username:$password".toByteArray(StandardCharsets.UTF_8))
 }

@@ -72,6 +72,7 @@ Run this checklist with disposable images on the target setup:
 - [ ] Select 50 photos across multiple folders in Samsung Gallery and open Gallery Share.
 - [ ] Leave some photos unsynced, run FolderSync manually and check again without reselection while grants remain valid.
 - [ ] Create one link and send it through a messenger.
+- [ ] Compare sender effort with WhatsApp and complete the [birthday party acceptance test](PRODUCT_VISION.md#birthday-party-acceptance-test) with the sender offline. Check both single-photo saving and downloading the full set in the recipient's mobile browser.
 - [ ] Open all 50 expected photos, and no others, without signing in.
 - [ ] Install an update in place; verify settings and the share remain available.
 - [ ] Remove the share and confirm the public link no longer works and only its disposable copies were removed.
