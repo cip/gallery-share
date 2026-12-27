@@ -11,9 +11,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.URI
+import java.net.UnknownHostException
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 
 /** Explicitly configured folders for disposable photos. The destination never overlaps any source. */
 class TestFolders(settings: NextcloudSettings) {
@@ -49,11 +53,28 @@ class TestFolders(settings: NextcloudSettings) {
 }
 
 enum class ShareFailure {
-    SETUP, EMPTY, LIMIT, DENIED, DESTINATION_MISSING, NO_SPACE, SOURCE_CHANGED, INCOMPLETE,
+    SETUP, OFFLINE, CERTIFICATE, NOT_NEXTCLOUD, UNAVAILABLE, SIGN_IN, DENIED,
+    EMPTY, LIMIT, SOURCE_MISSING, DESTINATION_MISSING, NO_SPACE, SOURCE_CHANGED, INCOMPLETE,
     LINK_DENIED, NOT_PUBLIC, NETWORK, CANCELLED
 }
 
 class ShareStopped(val reason: ShareFailure) : Exception(reason.name)
+
+internal fun shareFailure(error: Exception): ShareFailure = when (error) {
+    is ShareStopped -> error.reason
+    is SSLException -> ShareFailure.CERTIFICATE
+    is UnknownHostException, is ConnectException, is NoRouteToHostException -> ShareFailure.OFFLINE
+    else -> ShareFailure.NETWORK
+}
+
+/** Meaning of a status that no operation handles itself. A 404 depends on the operation. */
+internal fun statusFailure(code: Int): ShareFailure = when (code) {
+    401 -> ShareFailure.SIGN_IN
+    403 -> ShareFailure.DENIED
+    429, 502, 503, 504 -> ShareFailure.UNAVAILABLE
+    507 -> ShareFailure.NO_SPACE
+    else -> ShareFailure.NETWORK
+}
 
 data class PublicLink(val url: String, val expires: String?)
 
@@ -62,7 +83,8 @@ data class PublicLink(val url: String, val expires: String?)
  * into it without overwriting, and create a read-only link. It has no upload, MOVE or DELETE.
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
-    private val folders = TestFolders(settings)
+    // Setup checks also run without test folders. Every write goes through this policy.
+    private val folders by lazy { TestFolders(settings) }
     private val userId by lazy { send(NextcloudAccount.request(settings), NextcloudAccount::parse) }
     @Volatile private var active: Call? = null
     @Volatile var cancelled = false
@@ -101,9 +123,15 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         propfind(folders.destination, 0) ?: throw ShareStopped(ShareFailure.DESTINATION_MISSING)
     }
 
-    /** Read-only setup check. Returns configured folders that do not exist for this account. */
-    fun missingFolders(): List<String> =
-        listOf(folders.source, folders.destination).filter { propfind(it, 0) == null }
+    fun requireSourceFolder() {
+        propfind(folders.source, 0) ?: throw ShareStopped(ShareFailure.SOURCE_MISSING)
+    }
+
+    fun signIn() {
+        userId
+    }
+
+    fun folderExists(path: String): Boolean = propfind(path, 0) != null
 
     /** Names and sizes in an app folder, or null if it does not exist. Subfolders have size -1. */
     fun list(folder: String): Map<String, Long>? = propfind(folders.shareFolder(folder), 1)
@@ -190,11 +218,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
 
     private fun expect(response: Response, code: Int) {
         if (response.code == code) return
-        throw ShareStopped(when (response.code) {
-            401, 403 -> ShareFailure.DENIED
-            507 -> ShareFailure.NO_SPACE
-            else -> ShareFailure.NETWORK
-        })
+        throw ShareStopped(statusFailure(response.code))
     }
 
     private fun address(path: String): Pair<HttpUrl, String> {

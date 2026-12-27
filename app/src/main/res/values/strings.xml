@@ -36,7 +36,7 @@
     <string name="test_setup">Link sharing test. Use disposable photos and create both folders in Nextcloud first. Source photos are only read. Copies go to the share folder.</string>
     <string name="test_source">Test photo folder, e.g. /GalleryShareTest/Photos</string>
     <string name="test_destination">Share folder, e.g. /GalleryShareTest/Shares</string>
-    <string name="save_failed">Could not save. Check the HTTPS address, account and folders. The share folder must be separate from all photo folders.</string>
+    <string name="save_failed">Your entries look fine, but could not be stored securely on this device. Try again.</string>
     <string name="create_link">Create link</string>
     <string name="link_explainer">Copies the photos in your Nextcloud and creates a link. Anyone with the link can view and download them. To check the photos, the app reads up to 256 MB from Nextcloud, which may use mobile data.</string>
     <string name="link_setup">Open Details and settings, then Nextcloud settings, and enter the test photo folder and share folder.</string>
@@ -52,7 +52,7 @@
     <string name="link_different">Nextcloud has a different version: %1$s. Sync again or check for edits.</string>
     <string name="link_unnamed">A photo has no usable filename. Select it again in your gallery.</string>
     <string name="link_limit">Too many photos for this preview. Select up to 100 photos and 256 MB.</string>
-    <string name="link_destination_missing">Share folder not found. Create it in Nextcloud, then try again.</string>
+    <string name="link_destination_missing">The share folder does not exist in Nextcloud. Create it or check it under Nextcloud settings.</string>
     <string name="link_no_space">Not enough free space in Nextcloud for the copies.</string>
     <string name="link_source_changed">A photo changed in Nextcloud while copying. Try again.</string>
     <string name="link_incomplete">Not all copies are complete, so no link was created. Try again.</string>
@@ -63,8 +63,24 @@
     <string name="username">Nextcloud username or email</string>
     <string name="source_folders">Photo folders, one per line (optional for the link sharing test)</string>
     <string name="connection_checking">Checking…</string>
-    <string name="connection_ok">Connected.</string>
-    <string name="connection_folders">Connected. Both test folders found.</string>
-    <string name="connection_missing">Connected, but not found: %1$s. Check the spelling and capital letters.</string>
-    <string name="connection_failed">Nextcloud did not respond as expected. Check the address and your connection.</string>
+    <string name="saved">Saved.</string>
+    <string name="input_server_missing">Enter your Nextcloud address, e.g. cloud.example.org.</string>
+    <string name="input_server_insecure">The address must start with https:// so your password stays protected.</string>
+    <string name="input_server_invalid">This Nextcloud address is not valid. Example: cloud.example.org.</string>
+    <string name="input_username">Enter your Nextcloud username or email address.</string>
+    <string name="input_folders_missing">Enter a photo folder, or both folders for the link sharing test.</string>
+    <string name="input_too_many">Enter up to 20 photo folders.</string>
+    <string name="input_folder_invalid">“%1$s” is not a valid folder. Folder names cannot be “.” or “..” or contain %% or \\.</string>
+    <string name="input_test_source">The test photo folder is missing. The link sharing test needs both folders.</string>
+    <string name="input_test_destination">The share folder is missing. The link sharing test needs both folders.</string>
+    <string name="input_overlap">Share folder “%1$s” and photo folder “%2$s” overlap. Choose a share folder outside your photo folders.</string>
+    <string name="connection_ok">Address and sign-in are correct. All %1$d folder(s) found.</string>
+    <string name="connection_missing">Address and sign-in are correct, but these folders do not exist in Nextcloud:\n%1$s\nCheck the spelling and capital letters.</string>
+    <string name="failure_sign_in">Sign-in rejected: the username or app password is wrong. Create an app password in Nextcloud under Personal settings, Security.</string>
+    <string name="failure_offline">Cannot reach this address. Check the spelling and your internet connection.</string>
+    <string name="failure_certificate">No secure connection to this server. Its certificate is not trusted or has expired.</string>
+    <string name="failure_not_nextcloud">A server answered, but Nextcloud was not found at this address. Check the address.</string>
+    <string name="failure_unavailable">Nextcloud is temporarily unavailable or blocks requests after failed sign-ins. Wait a few minutes.</string>
+    <string name="failure_denied">Sign-in works, but this account has no permission for this folder or action.</string>
+    <string name="failure_source_missing">The test photo folder does not exist in Nextcloud. Check it under Nextcloud settings.</string>
 </resources>

@@ -3,6 +3,7 @@ package at.cip.galleryshare.data
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.json.JSONException
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -20,10 +21,14 @@ object NextcloudAccount {
     }
 
     fun parse(response: Response): String {
-        if (response.code in listOf(401, 403)) throw ShareStopped(ShareFailure.DENIED)
-        if (response.code != 200) throw ShareStopped(ShareFailure.NETWORK)
+        if (response.code == 404 || response.code in 300..399) throw ShareStopped(ShareFailure.NOT_NEXTCLOUD)
+        if (response.code != 200) throw ShareStopped(statusFailure(response.code))
         val body = response.peekBody(65536).string()
-        return JSONObject(body).getJSONObject("ocs").getJSONObject("data").getString("id")
+        return try {
+            JSONObject(body).getJSONObject("ocs").getJSONObject("data").getString("id")
+        } catch (_: JSONException) {
+            throw ShareStopped(ShareFailure.NOT_NEXTCLOUD)
+        }
     }
 
     fun resolve(settings: NextcloudSettings, http: OkHttpClient = defaultClient): NextcloudSettings =

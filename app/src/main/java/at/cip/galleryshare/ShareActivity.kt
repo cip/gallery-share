@@ -23,7 +23,7 @@ import at.cip.galleryshare.data.LinkPublisher
 import at.cip.galleryshare.data.NextcloudAccount
 import at.cip.galleryshare.data.PhotoReadOnlyMatcher
 import at.cip.galleryshare.data.RemotePhotoMetadata
-import at.cip.galleryshare.data.ShareFailure
+import at.cip.galleryshare.data.shareFailure
 import at.cip.galleryshare.domain.Stage
 import at.cip.galleryshare.data.PhotoCandidateResolver
 import java.util.concurrent.Executors
@@ -166,9 +166,15 @@ class ShareActivity : Activity() {
             result.text = "Checking images…"
             report.text = ""
             worker.execute {
+                var problem: Int? = null
                 val settings = SecureConnectionStore(this).load()?.let { saved ->
-                    // Without an answer the checks below still report the connection problem per photo.
-                    runCatching { NextcloudAccount.resolve(saved) }.getOrDefault(saved)
+                    try {
+                        NextcloudAccount.resolve(saved)
+                    } catch (error: Exception) {
+                        // Do not repeat a rejected sign-in for every photo.
+                        problem = shareFailure(error).text()
+                        null
+                    }
                 }
                 val session = if (download && settings != null) ContentComparison(settings) else null
                 comparison = session
@@ -273,6 +279,7 @@ class ShareActivity : Activity() {
                         result.text = when {
                             stopped -> getString(R.string.cancelled)
                             unreadable > 0 -> summary + "\n" + getString(R.string.reselect, unreadable)
+                            problem != null -> getString(problem!!)
                             settings == null -> getString(R.string.setup_needed)
                             missing > 0 -> summary + "\n" + getString(R.string.missing_photos, missing)
                             matching < uris.size -> summary + "\n" + getString(R.string.unresolved)
@@ -340,20 +347,7 @@ class ShareActivity : Activity() {
                 outcome.missing.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_missing, it.joinToString()) },
                 outcome.different.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_different, it.joinToString()) }
             ).joinToString("\n\n") to null
-            is LinkPublisher.Outcome.Failed -> text(when (outcome.reason) {
-                ShareFailure.SETUP -> R.string.link_setup
-                ShareFailure.EMPTY -> R.string.unsupported
-                ShareFailure.LIMIT -> R.string.link_limit
-                ShareFailure.DENIED -> R.string.content_denied
-                ShareFailure.DESTINATION_MISSING -> R.string.link_destination_missing
-                ShareFailure.NO_SPACE -> R.string.link_no_space
-                ShareFailure.SOURCE_CHANGED -> R.string.link_source_changed
-                ShareFailure.INCOMPLETE -> R.string.link_incomplete
-                ShareFailure.LINK_DENIED -> R.string.link_denied
-                ShareFailure.NOT_PUBLIC -> R.string.link_not_public
-                ShareFailure.NETWORK -> R.string.link_network
-                ShareFailure.CANCELLED -> R.string.link_cancelled
-            })
+            is LinkPublisher.Outcome.Failed -> text(outcome.reason.text())
         }
     }
 

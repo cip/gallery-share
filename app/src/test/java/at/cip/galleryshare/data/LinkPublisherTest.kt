@@ -20,7 +20,7 @@ import java.util.Random
 /** Stateful provider model. It checks the safety invariants on every request it receives. */
 private class FakeNextcloud(names: List<String>) : Interceptor {
     val sources = names.associate { "/Test/Photos/$it" to "content ${it.hashCode()}" }.toMutableMap()
-    val folders = mutableSetOf("/Test/Shares")
+    val folders = mutableSetOf("/Test/Shares", "/Test/Photos")
     val copies = mutableMapOf<String, String>()
     val links = mutableListOf<JSONObject>()
     val log = mutableListOf<String>()
@@ -150,15 +150,40 @@ class LinkPublisherTest {
         assertEquals(1, cloud.links.size)
     }
 
-    @Test fun everydayFoldersAreOptionalAndSetupCheckNamesMissingFolders() {
-        val client = OkHttpClient.Builder().addInterceptor(cloud).build()
-        val minimal = settings.copy(sourceDirectory = "")
-        assertEquals(listOf("/Test/Photos"), ShareClient(minimal, client).missingFolders())
-        cloud.folders.add("/Test/Photos")
-        assertTrue(ShareClient(minimal, client).missingFolders().isEmpty())
+    private fun check(settings: NextcloudSettings = this.settings, handler: Interceptor = cloud) =
+        SetupCheck(settings, ShareClient(settings, OkHttpClient.Builder().addInterceptor(handler).build())).run()
+
+    @Test fun setupCheckNamesMissingFoldersWithoutChangingAnything() {
+        assertEquals(SetupCheck.Result.MissingFolders(listOf("/Camera")), check())
+        assertEquals(SetupCheck.Result.Ready(2), check(settings.copy(sourceDirectory = "")))
+        cloud.folders.add("/Camera")
+        assertEquals(SetupCheck.Result.Ready(1), check(settings.copy(testSource = "", testDestination = "")))
         assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
-        assertThrows(IllegalArgumentException::class.java) { TestFolders(settings.copy(sourceDirectory = "bad")) }
-        assertTrue(publisher(settings = minimal).publish(photos) is Outcome.Shared)
+        assertTrue(publisher(settings = settings.copy(sourceDirectory = "")).publish(photos) is Outcome.Shared)
+    }
+
+    @Test fun eachConnectionProblemHasItsOwnReason() {
+        fun answer(code: Int, body: String = "") = Interceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("fixture")
+                .body(body.toResponseBody()).build()
+        }
+        val cases = listOf(
+            answer(401) to ShareFailure.SIGN_IN, answer(403) to ShareFailure.DENIED,
+            answer(404) to ShareFailure.NOT_NEXTCLOUD, answer(302) to ShareFailure.NOT_NEXTCLOUD,
+            answer(200, "<html>") to ShareFailure.NOT_NEXTCLOUD, answer(429) to ShareFailure.UNAVAILABLE,
+            answer(500) to ShareFailure.NETWORK,
+            Interceptor { throw java.net.UnknownHostException() } to ShareFailure.OFFLINE,
+            Interceptor { throw javax.net.ssl.SSLHandshakeException("test") } to ShareFailure.CERTIFICATE
+        )
+        for ((handler, reason) in cases) assertEquals(SetupCheck.Result.Failed(reason), check(handler = handler))
+    }
+
+    @Test fun missingFoldersAreNotReportedAsMissingPhotos() {
+        cloud.folders.remove("/Test/Photos")
+        assertEquals(ShareFailure.SOURCE_MISSING, failure(publisher().publish(photos)))
+        cloud.folders.add("/Test/Photos")
+        cloud.folders.remove("/Test/Shares")
+        assertEquals(ShareFailure.DESTINATION_MISSING, failure(publisher().publish(photos)))
     }
 
     @Test fun missingOrEditedPhotosChangeNothingUntilSynced() {
@@ -182,7 +207,7 @@ class LinkPublisherTest {
     @Test fun unexpectedFilesAreNeverPublishedAndRetryUsesAnotherFolder() {
         cloud.fault = { if (it.method == "POST") FakeNextcloud.Fault.DROP_REQUEST else FakeNextcloud.Fault.NONE }
         assertEquals(ShareFailure.NETWORK, failure(publisher().publish(photos)))
-        val first = cloud.folders.single { it != "/Test/Shares" }
+        val first = cloud.folders.single { it.startsWith("/Test/Shares/") }
         cloud.copies["$first/unrelated.jpg"] = "unrelated"
         cloud.fault = { FakeNextcloud.Fault.NONE }
         assertTrue(publisher().publish(photos) is Outcome.Shared)

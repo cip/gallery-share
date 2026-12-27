@@ -55,10 +55,8 @@ class LinkPublisher(
     fun publish(selection: List<Photo>, progress: (SharingState) -> Unit = {}): Outcome = synchronized(LOCK) {
         try {
             run(selection.distinct(), progress)
-        } catch (stopped: ShareStopped) {
-            Outcome.Failed(if (cancelled) ShareFailure.CANCELLED else stopped.reason)
-        } catch (_: Exception) {
-            Outcome.Failed(if (cancelled) ShareFailure.CANCELLED else ShareFailure.NETWORK)
+        } catch (error: Exception) {
+            Outcome.Failed(if (cancelled) ShareFailure.CANCELLED else shareFailure(error))
         }
     }
 
@@ -66,6 +64,7 @@ class LinkPublisher(
         if (photos.isEmpty()) throw ShareStopped(ShareFailure.EMPTY)
         if (photos.size > MAX_PHOTOS || photos.sumOf { it.size } > MAX_BYTES) throw ShareStopped(ShareFailure.LIMIT)
         val cloud = try {
+            TestFolders(settings)
             if (http == null) ShareClient(settings) else ShareClient(settings, http)
         } catch (_: IllegalArgumentException) {
             throw ShareStopped(ShareFailure.SETUP)
@@ -89,6 +88,7 @@ class LinkPublisher(
             progress(state)
         }
         advance(Event.Check)
+        cloud.requireSourceFolder()
         cloud.requireDestination()
         val sources = photos.associateWith { cloud.verifySource(it.name, it.size, it.sha256) }
         advance(Event.Checked(sources.entries.associate { (photo, source) ->

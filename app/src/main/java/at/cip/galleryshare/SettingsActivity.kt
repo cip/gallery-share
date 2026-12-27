@@ -9,12 +9,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import at.cip.galleryshare.data.NextcloudAccount
 import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
-import at.cip.galleryshare.data.ShareClient
-import at.cip.galleryshare.data.ShareFailure
-import at.cip.galleryshare.data.ShareStopped
+import at.cip.galleryshare.data.SettingsInput
+import at.cip.galleryshare.data.SettingsInput.Kind
+import at.cip.galleryshare.data.SetupCheck
 import java.util.concurrent.Executors
 
 /** Connection settings are encrypted by SecureConnectionStore. */
@@ -93,29 +92,53 @@ class SettingsActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(layout) })
 
         fun currentSettings(): NextcloudSettings? {
-            val base = server.text.toString().trim().trimEnd('/')
-            val account = user.text.toString().trim()
+            val entered = SettingsInput.normalize(NextcloudSettings(server.text.toString(), user.text.toString(), "",
+                source.text.toString(), testSource.text.toString(), testDestination.text.toString()))
+            SettingsInput.problem(entered)?.let {
+                status.text = describe(it)
+                return null
+            }
             val secret = password.text.toString().takeIf { it.isNotBlank() }
-                ?: saved?.takeIf { it.server == base && it.username == account }?.appPassword
+                ?: saved?.takeIf { it.server == entered.server && it.username == entered.username }?.appPassword
             if (secret == null) {
                 status.setText(R.string.enter_password)
                 return null
             }
-            return NextcloudSettings(base, account, secret, source.text.toString(),
-                testSource.text.toString().trim(), testDestination.text.toString().trim())
+            return entered.copy(appPassword = secret)
+        }
+
+        fun startCheck(settings: NextcloudSettings, prefix: String) {
+            status.text = prefix + getString(R.string.connection_checking)
+            check.isEnabled = false
+            save.isEnabled = false
+            worker.execute {
+                val message = checkSetup(settings)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    status.text = prefix + message
+                    check.isEnabled = true
+                    save.isEnabled = true
+                }
+            }
         }
 
         save.setOnClickListener {
+            val settings = currentSettings() ?: return@setOnClickListener
             try {
-                val settings = currentSettings() ?: return@setOnClickListener
                 store.save(settings)
-                saved = settings
-                password.text.clear()
-                password.setHint(R.string.keep_password)
-                status.text = "Configuration saved securely."
             } catch (_: Exception) {
                 status.setText(R.string.save_failed)
+                return@setOnClickListener
             }
+            saved = settings
+            password.text.clear()
+            password.setHint(R.string.keep_password)
+            server.setText(settings.server)
+            user.setText(settings.username)
+            source.setText(settings.sourceDirectory)
+            testSource.setText(settings.testSource)
+            testDestination.setText(settings.testDestination)
+            startCheck(settings, getString(R.string.saved) + " ")
         }
         forget.setOnClickListener {
             AlertDialog.Builder(this)
@@ -135,42 +158,28 @@ class SettingsActivity : Activity() {
                 }.show()
         }
         check.setOnClickListener {
-            val settings = currentSettings() ?: return@setOnClickListener
-            status.setText(R.string.connection_checking)
-            check.isEnabled = false
-            worker.execute {
-                val message = checkSetup(settings)
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    status.text = message
-                    check.isEnabled = true
-                }
-            }
+            startCheck(currentSettings() ?: return@setOnClickListener, "")
         }
     }
 
-    /** Read-only: signs in and looks for the configured test folders. */
-    private fun checkSetup(settings: NextcloudSettings): String = try {
-        val folders = settings.testSource.isNotEmpty() || settings.testDestination.isNotEmpty()
-        val missing = if (folders) ShareClient(settings).missingFolders() else {
-            NextcloudAccount.resolve(settings)
-            emptyList()
-        }
-        when {
-            missing.isNotEmpty() -> getString(R.string.connection_missing, missing.joinToString())
-            folders -> getString(R.string.connection_folders)
-            else -> getString(R.string.connection_ok)
-        }
-    } catch (stopped: ShareStopped) {
-        getString(when (stopped.reason) {
-            ShareFailure.DENIED -> R.string.content_denied
-            ShareFailure.SETUP -> R.string.save_failed
-            else -> R.string.connection_failed
-        })
-    } catch (_: IllegalArgumentException) {
-        getString(R.string.save_failed)
-    } catch (_: Exception) {
-        getString(R.string.connection_failed)
+    private fun describe(problem: SettingsInput.Problem): String = getString(when (problem.kind) {
+        Kind.SERVER_MISSING -> R.string.input_server_missing
+        Kind.SERVER_INSECURE -> R.string.input_server_insecure
+        Kind.SERVER_INVALID -> R.string.input_server_invalid
+        Kind.USERNAME -> R.string.input_username
+        Kind.FOLDERS_MISSING -> R.string.input_folders_missing
+        Kind.TOO_MANY_FOLDERS -> R.string.input_too_many
+        Kind.FOLDER_INVALID -> R.string.input_folder_invalid
+        Kind.TEST_SOURCE_MISSING -> R.string.input_test_source
+        Kind.TEST_DESTINATION_MISSING -> R.string.input_test_destination
+        Kind.OVERLAP -> R.string.input_overlap
+    }, problem.first, problem.second)
+
+    private fun checkSetup(settings: NextcloudSettings): String = when (val result = SetupCheck(settings).run()) {
+        is SetupCheck.Result.Ready -> getString(R.string.connection_ok, result.folders)
+        is SetupCheck.Result.MissingFolders ->
+            getString(R.string.connection_missing, result.paths.joinToString("\n"))
+        is SetupCheck.Result.Failed -> getString(result.reason.text())
     }
 
     override fun onDestroy() {
