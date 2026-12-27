@@ -27,10 +27,8 @@ class SettingsLaunchTest {
             var loaded = false
             repeat(50) {
                 scenario.onActivity {
-                    val content = it.findViewById<android.view.ViewGroup>(android.R.id.content)
-                    val layout = (content.getChildAt(0) as android.view.ViewGroup).getChildAt(0) as android.view.ViewGroup
-                    loaded = (layout.getChildAt(1) as android.widget.TextView).text.isNotEmpty() ||
-                        (layout.getChildAt(2) as android.view.ViewGroup).childCount > 0
+                    loaded = it.findViewById<android.widget.TextView>(R.id.status).text.isNotEmpty() ||
+                        it.findViewById<android.view.ViewGroup>(R.id.rows).childCount > 0
                 }
                 if (!loaded) Thread.sleep(100)
             }

@@ -4,11 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
-import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
@@ -28,67 +25,29 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         val store = SecureConnectionStore(this)
         var saved = store.load()
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (24 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
-        layout.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 23f
-        })
+        setContentView(R.layout.settings)
         @Suppress("DEPRECATION")
         val info = packageManager.getPackageInfo(packageName, 0)
         @Suppress("DEPRECATION")
         val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        layout.addView(TextView(this).apply {
-            text = getString(R.string.installed_version, info.versionName, code)
-        })
-        layout.addView(TextView(this).apply {
-            text = getString(R.string.settings_intro)
-        })
-        layout.addView(Button(this).apply {
-            setText(R.string.my_links)
-            setOnClickListener { startActivity(Intent(this@SettingsActivity, SharesActivity::class.java)) }
-        })
-        val server = EditText(this).apply {
-            hint = "https://cloud.example.org"
-            setText(saved?.server.orEmpty())
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        findViewById<TextView>(R.id.version).text = getString(R.string.installed_version, info.versionName, code)
+        findViewById<Button>(R.id.links).setOnClickListener { startActivity(Intent(this, SharesActivity::class.java)) }
+        val server = findViewById<EditText>(R.id.server).apply { setText(saved?.server.orEmpty()) }
+        val user = findViewById<EditText>(R.id.user).apply { setText(saved?.username.orEmpty()) }
+        val password = findViewById<EditText>(R.id.password)
+        val passwordHelp = findViewById<TextView>(R.id.password_help).apply {
+            setText(if (saved == null) R.string.password_help else R.string.keep_password)
         }
-        val user = EditText(this).apply {
-            setHint(R.string.username)
-            setText(saved?.username.orEmpty())
-            inputType = InputType.TYPE_CLASS_TEXT
-        }
-        val password = EditText(this).apply {
-            hint = getString(if (saved == null) R.string.password else R.string.keep_password)
-            isSaveEnabled = false
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val source = EditText(this).apply {
-            setHint(R.string.source_folders)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            setSingleLine(false)
-            minLines = 2
-            setText(saved?.sourceDirectory.orEmpty())
-        }
-        val save = Button(this).apply { text = getString(R.string.save) }
-        val shareDirectory = EditText(this).apply {
-            setHint(R.string.share_folder)
-            setSingleLine()
+        val source = findViewById<EditText>(R.id.source).apply { setText(saved?.sourceDirectory.orEmpty()) }
+        val shareDirectory = findViewById<EditText>(R.id.share_folder).apply {
             setText(saved?.shareDirectory.orEmpty().ifEmpty { ShareFolders.DEFAULT })
         }
-        val forget = Button(this).apply { setText(R.string.forget) }
-        val status = TextView(this).apply {
-            text = if (saved == null) getString(R.string.not_configured) else getString(R.string.configured)
+        val status = findViewById<TextView>(R.id.status).apply {
+            setText(if (saved == null) R.string.not_configured else R.string.configured)
         }
-        val check = Button(this).apply { text = getString(R.string.check_connection) }
-        listOf(server, user, password, source).forEach(layout::addView)
-        layout.addView(TextView(this).apply { setText(R.string.share_setup) })
-        layout.addView(shareDirectory)
-        listOf(save, check, status, forget).forEach(layout::addView)
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
+        val save = findViewById<Button>(R.id.save)
+        val check = findViewById<Button>(R.id.check)
+        val forget = findViewById<Button>(R.id.forget)
 
         fun currentSettings(): NextcloudSettings? {
             val entered = SettingsInput.normalize(NextcloudSettings(server.text.toString(), user.text.toString(), "",
@@ -161,7 +120,7 @@ class SettingsActivity : Activity() {
             }
             saved = settings
             password.text.clear()
-            password.setHint(R.string.keep_password)
+            passwordHelp.setText(R.string.keep_password)
             server.setText(settings.server)
             user.setText(settings.username)
             source.setText(settings.sourceDirectory)
@@ -178,7 +137,7 @@ class SettingsActivity : Activity() {
                     server.text.clear()
                     user.text.clear()
                     password.text.clear()
-                    password.setHint(R.string.password)
+                    passwordHelp.setText(R.string.password_help)
                     source.text.clear()
                     shareDirectory.setText(ShareFolders.DEFAULT)
                     status.text = getString(R.string.forgotten)

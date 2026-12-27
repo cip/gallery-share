@@ -1,5 +1,4 @@
 <resources>
-    <string name="stopping">Stopping after the current read…</string>
     <string name="installed_version">Version %1$s (%2$d)</string>
     <string name="password">Nextcloud app password</string>
     <string name="keep_password">Leave blank to keep the saved password</string>
@@ -9,8 +8,6 @@
     <string name="app_name" translatable="false">Gallery Share</string>
     <string name="reselect">Could not read %1$d photo(s). Select them again in your gallery.</string>
     <string name="unsupported">No supported image selection was received.</string>
-    <string name="share_setup">The app puts copies there for each link. It only reads your photo folders and never changes them.</string>
-    <string name="share_folder">Share folder outside your photo folders, e.g. /GalleryShare</string>
     <string name="save_failed">Your entries look fine, but could not be stored securely on this device. Try again.</string>
     <string name="create_link">Create link</string>
     <string name="link_copying">Copying photo %1$d of %2$d in Nextcloud…</string>
@@ -33,7 +30,6 @@
     <string name="link_network">Nextcloud did not respond as expected. Tap Create link again to continue safely.</string>
     <string name="link_cancelled">Stopped. Copies may remain in your share folder. Tap Create link to continue.</string>
     <string name="username">Nextcloud username or email</string>
-    <string name="source_folders">Photo folders, one per line, e.g. /Photos. Subfolders are included.</string>
     <string name="connection_checking">Checking…</string>
     <string name="saved">Saved.</string>
     <string name="input_server_missing">Enter your Nextcloud address, e.g. cloud.example.org.</string>
@@ -113,4 +109,17 @@
         <item quantity="one">Share %1$d photo</item>
         <item quantity="other">Share %1$d photos</item>
     </plurals>
+    <string name="section_connection">Connection</string>
+    <string name="section_folders">Folders</string>
+    <string name="label_server">Nextcloud address</string>
+    <string name="label_source">Photo folders</string>
+    <string name="hint_source">/Photos</string>
+    <string name="source_folders">One per line. Subfolders are included.</string>
+    <string name="password_help">Create one in Nextcloud under Personal settings, Security.</string>
+    <string name="send">Send</string>
+    <string name="copy">Copy</string>
+    <string name="share_setup">The app puts copies here for each link. It only reads your photo folders and never changes them.</string>
+    <string name="stopping">Stopping…</string>
+    <string name="hint_server" translatable="false">https://cloud.example.org</string>
+    <string name="hint_share" translatable="false">/GalleryShare</string>
 </resources>
