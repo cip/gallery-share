@@ -131,7 +131,7 @@ class SharesActivity : Activity() {
         return store.load()?.let { ShareManager(it, store.journal()) }
     }
 
-    private fun describe(result: Result?): String = getString(when (result) {
+    private fun describe(result: Result?): String = withDetail(when (result) {
         null -> R.string.setup_needed_links
         is Result.Link -> R.string.link_copied
         Result.Removed -> R.string.link_removed
@@ -144,7 +144,7 @@ class SharesActivity : Activity() {
             ShareFailure.NETWORK, ShareFailure.INCOMPLETE, ShareFailure.LINK_DENIED -> R.string.manage_retry
             else -> result.reason.text()
         }
-    })
+    }, (result as? Result.Failed)?.detail.orEmpty())
 
     private fun run(action: () -> Unit) {
         busy = true

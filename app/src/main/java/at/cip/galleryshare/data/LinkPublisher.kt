@@ -34,7 +34,7 @@ class LinkPublisher(
             val sameName: List<String> = emptyList(),
             val subfolders: Boolean = true
         ) : Outcome
-        data class Failed(val reason: ShareFailure) : Outcome
+        data class Failed(val reason: ShareFailure, val detail: String = "") : Outcome
     }
 
     @Volatile private var cancelled = false
@@ -49,7 +49,7 @@ class LinkPublisher(
         try {
             run(selection, progress)
         } catch (error: Exception) {
-            Outcome.Failed(if (cancelled) ShareFailure.CANCELLED else shareFailure(error))
+            Outcome.Failed(if (cancelled) ShareFailure.CANCELLED else shareFailure(error), failureDetail(error))
         }
     }
 

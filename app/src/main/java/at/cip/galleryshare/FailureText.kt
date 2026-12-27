@@ -1,5 +1,6 @@
 package at.cip.galleryshare
 
+import android.content.Context
 import at.cip.galleryshare.data.ShareFailure
 
 /** One explanation per cause, shared by setup, photo checks and link creation. */
@@ -25,3 +26,7 @@ internal fun ShareFailure.text(): Int = when (this) {
     ShareFailure.NETWORK -> R.string.link_network
     ShareFailure.CANCELLED -> R.string.link_cancelled
 }
+
+/** Adds the technical cause where the explanation alone cannot name it. */
+internal fun Context.withDetail(message: Int, detail: String): String =
+    if (detail.isEmpty()) getString(message) else getString(message) + "\n" + getString(R.string.technical_detail, detail)

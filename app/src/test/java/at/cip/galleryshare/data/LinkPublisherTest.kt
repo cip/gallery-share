@@ -261,7 +261,20 @@ class LinkPublisherTest {
             Interceptor { throw java.net.UnknownHostException() } to ShareFailure.OFFLINE,
             Interceptor { throw javax.net.ssl.SSLHandshakeException("test") } to ShareFailure.CERTIFICATE
         )
-        for ((handler, reason) in cases) assertEquals(SetupCheck.Result.Failed(reason), check(handler = handler))
+        for ((handler, reason) in cases) assertEquals(reason, (check(handler = handler) as SetupCheck.Result.Failed).reason)
+    }
+
+    @Test fun lostReadsAreRepeatedOnceButWritesNever() {
+        var lost = 0
+        cloud.fault = { if (it.method == "PROPFIND" && lost++ == 0) FakeNextcloud.Fault.DROP_REQUEST else FakeNextcloud.Fault.NONE }
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        jobs.clear()
+        cloud.log.clear()
+        cloud.fault = { if (it.method == "COPY") FakeNextcloud.Fault.DROP_REQUEST else FakeNextcloud.Fault.NONE }
+        assertEquals(Outcome.Failed(ShareFailure.NETWORK, "COPY, IOException"), publisher().publish(photos))
+        assertEquals(1, cloud.log.count { it == "COPY" })
+        cloud.fault = { if (it.method == "COPY") FakeNextcloud.Fault.SERVER_ERROR else FakeNextcloud.Fault.NONE }
+        assertEquals(Outcome.Failed(ShareFailure.NETWORK, "COPY, HTTP 500"), publisher().publish(photos))
     }
 
     @Test fun missingFoldersAreNotReportedAsMissingPhotos() {

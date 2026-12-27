@@ -2,6 +2,7 @@ package at.cip.galleryshare.data
 
 import at.cip.galleryshare.domain.PathSafety
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -11,6 +12,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.URI
@@ -56,7 +59,10 @@ enum class ShareFailure {
     LINK_DENIED, NOT_PUBLIC, NETWORK, CANCELLED
 }
 
-class ShareStopped(val reason: ShareFailure) : Exception(reason.name)
+/** [detail] holds only the request method and a status or error type, never addresses or names. */
+class ShareStopped(val reason: ShareFailure, val detail: String = "") : Exception(reason.name)
+
+internal fun failureDetail(error: Exception): String = (error as? ShareStopped)?.detail.orEmpty()
 
 internal fun shareFailure(error: Exception): ShareFailure = when (error) {
     is ShareStopped -> error.reason
@@ -344,13 +350,32 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         .toHttpUrl().newBuilder().addQueryParameter("format", "json")
 
     private fun <T> send(request: Request, read: (Response) -> T): T {
-        val call = http.newCall(request)
-        active = call
-        try {
-            if (cancelled) throw ShareStopped(ShareFailure.CANCELLED)
-            return call.execute().use(read)
-        } finally {
-            active = null
+        var status = ""
+        fun attempt(): T {
+            val call = http.newCall(request)
+            active = call
+            try {
+                if (cancelled) throw ShareStopped(ShareFailure.CANCELLED)
+                return call.execute().use {
+                    status = "HTTP ${it.code}"
+                    read(it)
+                }
+            } finally {
+                active = null
+            }
+        }
+        return try {
+            try {
+                attempt()
+            } catch (error: IOException) {
+                // The server may have closed a kept connection. Only repeat requests that change nothing.
+                if (request.method !in READS || cancelled || error is InterruptedIOException) throw error
+                attempt()
+            }
+        } catch (error: Exception) {
+            if (shareFailure(error) != ShareFailure.NETWORK) throw error
+            val type = error.javaClass.simpleName.takeIf { error !is ShareStopped }
+            throw ShareStopped(ShareFailure.NETWORK, listOfNotNull(request.method, status.ifEmpty { null }, type).joinToString(", "))
         }
     }
 
@@ -360,15 +385,18 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         return bytes.decodeToString(throwOnInvalidSequence = true)
     }
 
-    private companion object {
-        const val FOLDER_SIZE = -1L
-        const val MAX_TEXT = 1024 * 1024
+    internal companion object {
+        private val READS = setOf("GET", "PROPFIND", "SEARCH")
+        private const val FOLDER_SIZE = -1L
+        private const val MAX_TEXT = 1024 * 1024
         /** Nextcloud allows 100 conditions and returns 100 results unless a limit is given. */
-        const val SEARCH_NAMES = 25
-        const val SEARCH_RESULTS = 500
-        const val PROPS = "<d:prop><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop>"
-        const val PROPERTIES = """<d:propfind xmlns:d="DAV:">$PROPS</d:propfind>"""
+        private const val SEARCH_NAMES = 25
+        private const val SEARCH_RESULTS = 500
+        private const val PROPS = "<d:prop><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop>"
+        private const val PROPERTIES = """<d:propfind xmlns:d="DAV:">$PROPS</d:propfind>"""
         val defaultClient: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            // Writes are never repeated blindly, so do not start them on a connection that may be closed.
+            .connectionPool(ConnectionPool(2, 2, TimeUnit.SECONDS))
             .retryOnConnectionFailure(false).readTimeout(60, TimeUnit.SECONDS)
             .callTimeout(5, TimeUnit.MINUTES).build()
     }

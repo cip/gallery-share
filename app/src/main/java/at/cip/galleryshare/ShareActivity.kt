@@ -381,7 +381,7 @@ class ShareActivity : Activity() {
                 outcome.sameName.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_same_name, it.joinToString()) },
                 getString(R.string.subfolders_unavailable).takeIf { !outcome.subfolders && outcome.missing.isNotEmpty() }
             ).joinToString("\n\n") to null
-            is LinkPublisher.Outcome.Failed -> text(outcome.reason.text())
+            is LinkPublisher.Outcome.Failed -> withDetail(outcome.reason.text(), outcome.detail) to null
         }
     }
 

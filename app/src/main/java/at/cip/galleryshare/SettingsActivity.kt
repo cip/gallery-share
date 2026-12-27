@@ -176,7 +176,7 @@ class SettingsActivity : Activity() {
             getString(if (result.subfolders) R.string.subfolders_included else R.string.subfolders_unavailable)
         is SetupCheck.Result.MissingFolders ->
             getString(R.string.connection_missing, result.paths.joinToString("\n"))
-        is SetupCheck.Result.Failed -> getString(result.reason.text())
+        is SetupCheck.Result.Failed -> withDetail(result.reason.text(), result.detail)
     }
 
     override fun onDestroy() {

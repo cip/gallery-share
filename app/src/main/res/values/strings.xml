@@ -99,6 +99,7 @@
     <string name="setup_needed_links">Set up Nextcloud first.</string>
     <string name="failure_source_folder">A photo is in a Nextcloud folder whose name contains a percent sign or backslash. Rename that folder, then try again.</string>
     <string name="failure_too_many_matches">Nextcloud has too many files with the same names as these photos. Enter a more specific photo folder in Nextcloud settings.</string>
+    <string name="technical_detail">Technical cause: %1$s</string>
     <string name="subfolders_included">Photos in subfolders are found too.</string>
     <string name="subfolders_unavailable">This server does not allow searching subfolders. Only photos directly in the entered folders are found, so enter the exact folder.</string>
     <string name="link_ambiguous">Found more than once in Nextcloud:\n%1$s\nKeep one of them, or enter a more specific photo folder in Nextcloud settings.</string>

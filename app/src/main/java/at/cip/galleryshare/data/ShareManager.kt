@@ -23,7 +23,7 @@ class ShareManager(
         /** As [Moved], but the link is gone. The app no longer knows where the copies are. */
         data object MovedRevoked : Result
         data object NoLink : Result
-        data class Failed(val reason: ShareFailure) : Result
+        data class Failed(val reason: ShareFailure, val detail: String = "") : Result
     }
 
     fun overview(): Overview {
@@ -83,7 +83,7 @@ class ShareManager(
                 }
                 action(record, if (http == null) ShareClient(target) else ShareClient(target, http))
             } catch (error: Exception) {
-                Result.Failed(shareFailure(error))
+                Result.Failed(shareFailure(error), failureDetail(error))
             }
         }
 }

@@ -19,7 +19,7 @@ Photos are found at any depth below the photo folders, so new month folders need
 
 Removal works on recorded folders of the current account. It revokes and confirms the link first, lists the folder again, and deletes only that folder if every entry matches the recorded names and sizes. Shares from earlier previews have no file list, so every entry must match an existing original. Otherwise the folder stays. The record remains until the server confirms removal. If the folder was moved or renamed in Nextcloud, its link is found by the random folder name or recorded address and revoked, while the copies stay.
 
-An encrypted record stores the random folder name before MKCOL and the publication attempt before the link request. Retries read the server state first. A folder is never written again after a publication attempt. Unexpected contents lead to a new folder.
+An encrypted record stores the random folder name before MKCOL and the publication attempt before the link request. Retries read the server state first. Requests that change nothing are repeated once after a lost connection, writes never. A folder is never written again after a publication attempt. Unexpected contents lead to a new folder.
 
 ## Alternatives
 
