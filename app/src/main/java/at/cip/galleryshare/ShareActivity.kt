@@ -52,7 +52,6 @@ class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = selectedUris(intent)
-        val preview = packageName.endsWith(".debug.pr14")
         val selection = SelectionSession.from(uris.map(Uri::toString))
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -69,7 +68,7 @@ class ShareActivity : Activity() {
                 else getString(R.string.selected_count, selection.photoIds.size)
         })
         layout.addView(TextView(this).apply {
-            setText(if (preview) R.string.link_explainer else R.string.prototype)
+            setText(R.string.link_explainer)
         })
         val create = Button(this).apply {
             setText(R.string.create_link)
@@ -87,13 +86,11 @@ class ShareActivity : Activity() {
             text = "Nextcloud settings"
             setOnClickListener { startActivity(Intent(this@ShareActivity, SettingsActivity::class.java)) }
         }
-        val result = TextView(this).apply {
-            if (!preview) setText(R.string.check_explainer)
-        }
+        val result = TextView(this)
         val check = Button(this).apply {
             setText(R.string.check_photos)
         }
-        if (preview) listOf(create, send, copy).forEach(layout::addView) else layout.addView(check)
+        listOf(create, send, copy).forEach(layout::addView)
         val compare = Button(this).apply { setText(R.string.compare_content) }
         val cancel = Button(this).apply {
             setText(android.R.string.cancel)
@@ -110,10 +107,8 @@ class ShareActivity : Activity() {
         val diagnostics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            if (preview) {
-                addView(TextView(this@ShareActivity).apply { setText(R.string.check_scope) })
-                addView(check)
-            }
+            addView(TextView(this@ShareActivity).apply { setText(R.string.check_scope) })
+            addView(check)
             addView(compare)
             addView(settingsButton)
             addView(Button(this@ShareActivity).apply {

@@ -8,9 +8,13 @@ The initial repository does not bundle Gradle Wrapper binaries. CI pins Gradle 8
 
 ## GitHub Actions
 
-`.github/workflows/android-ci.yml` runs on pushes to main, pull requests and manual dispatch. The first job runs unit/model tests, lint and assembles a debug APK. The emulator job executes instrumentation tests on Android API 35 via android-emulator-runner, after the JVM job.
+`.github/workflows/android-ci.yml` runs on pushes to main, pull requests and manual dispatch. The first job runs unit/model tests, lint and assembles debug and release. The emulator job then executes instrumentation tests on Android API 34 against the Test variant.
 
-Uploaded artifacts: APK, JVM/model test report, instrumentation report. An artifact can be installed manually but is **debug and not stable-signed** across builds; it is not an in-place update promise. Stable CI signing and monotonically increasing versionCode across reruns (as used by Roadtrip Tunes) are planned before installable continuous test builds.
+Uploaded artifacts: Debug APK, JVM/model test report, instrumentation report. Debug APKs from `main` and pull requests share one key and growing version codes, so they update each other in place. Builds from forks are signed with a throwaway key.
+
+To publish a release, run the workflow on `main` with **release** enabled. After all tests it creates a GitHub release with the signed APK. See [ADR 0004](adr/0004-build-variants-and-signing.md) for variants and keys.
+
+On a developer machine, `gradle :app:assembleLocal` builds the Local variant. Install it with `adb install -r app/build/outputs/apk/local/app-local.apk`.
 
 ## Test tiers
 
@@ -32,4 +36,4 @@ python tools/update_preview.py --serial "$SERIAL"
 
 Only the first enrollment of the configured code-1 preview uses `--initialize`. Keep `~/.local/share/gallery-share/preview` private and backed up securely, including the debug key and version counter. Never upload this state to CI. Failed builds may skip codes. Do not reset the counter. This path requires the existing encrypted preferences file and checks that the saved connection is readable after installation. The read-only instrumentation test replaces the running app process. Save edits before updating.
 
-Never run `connectedDebugAndroidTest` against a configured phone: test tooling can uninstall the target. Use an isolated emulator for the general suite. Regular CI APKs remain separate, ephemeral debug builds.
+This preview remains only until its data is taken over by Release. `connectedDeviceTestAndroidTest` targets only the separate Test variant.
