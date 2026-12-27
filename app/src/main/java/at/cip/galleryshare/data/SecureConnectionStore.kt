@@ -96,31 +96,6 @@ class SecureConnectionStore(context: Context) {
         override fun remove(id: String) = check(prefs.edit().remove("job:$id").commit())
     }
 
-    /** Decrypted settings and link records for a transfer to another app on this device. Never store or log this. */
-    fun export(): String? {
-        val nonce = prefs.getString("iv", null) ?: return null
-        val settings = decrypt(nonce, prefs.getString("data", null) ?: return null)
-        val journal = journal()
-        val jobs = org.json.JSONObject()
-        for (id in journal.ids()) jobs.put(id, journal.read(id))
-        return org.json.JSONObject().put("format", 1).put("settings", settings).put("jobs", jobs).toString()
-    }
-
-    /** Takes over an [export] in one step. Existing settings or records are never overwritten. */
-    fun import(value: String): Boolean {
-        if (prefs.all.isNotEmpty()) return false
-        val json = org.json.JSONObject(value)
-        require(json.getInt("format") == 1)
-        val (iv, data) = encrypt(json.getString("settings"))
-        val edit = prefs.edit().putString("iv", iv).putString("data", data)
-        val jobs = json.getJSONObject("jobs")
-        for (id in jobs.keys()) {
-            val (jobIv, job) = encrypt(jobs.getString(id), "job:$id")
-            edit.putString("job:$id", "$jobIv:$job")
-        }
-        return edit.commit() && load() != null
-    }
-
     fun clear() {
         check(prefs.edit().clear().commit())
     }

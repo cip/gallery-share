@@ -3,7 +3,7 @@
 - Status: Proposed
 - Issue: [#10 — Versioning and release CI](https://github.com/cip/gallery-share/issues/10)
 - Decision date and review: Pending
-- Supersedes / superseded by: Replaces the everyday role of the preview in [ADR 0002](0002-local-preview.md)
+- Supersedes / superseded by: Supersedes [ADR 0002](0002-local-preview.md)
 
 ## Context
 
@@ -22,7 +22,7 @@ Each variant has its own name, and every variant except Release has a letter and
 
 Signing keys are never committed. The debug key is a repository secret, which pull requests from forks cannot read. The release key is a secret of the `release` environment, which only `main` can use. CI checks both certificates. Version codes are 1000 plus the run number of the one CI workflow.
 
-Release can take over settings and link records from the old preview. It starts the preview's transfer screen for a result. Each app checks the other's package name and certificate, and the user must agree. The transfer never overwrites an existing configuration, and the release app has no exported import entry.
+Release took over settings and link records from the old preview on 2026-12-28. That one-time transfer code was removed afterwards.
 
 ## Alternatives
 
@@ -36,4 +36,4 @@ Losing the release key ends updates for installed apps, so it needs a backup out
 
 ## Verification
 
-An emulator test covers export, import and refusal to overwrite. Before use, confirm the transfer and a later in-place release update on a physical phone.
+CI checks certificates and runs instrumentation tests against Test only. The maintainer confirmed the transfer. Release 0.1.1050 from GitHub then updated the installed app in place, and settings and links remained available.

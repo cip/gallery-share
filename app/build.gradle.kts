@@ -4,8 +4,6 @@ plugins {
 }
 
 android {
-    val previewKey = providers.gradleProperty("galleryPreviewKey").orNull
-    val previewCode = providers.gradleProperty("galleryPreviewCode").orNull?.toInt()
     val ciCode = System.getenv("CI_VERSION_CODE")?.toInt()
     namespace = "at.cip.galleryshare"
     compileSdk = 35
@@ -13,18 +11,9 @@ android {
         applicationId = "at.cip.galleryshare"
         minSdk = 26
         targetSdk = 35
-        versionCode = if (previewKey != null) {
-            requireNotNull(previewCode).also { require(it in 2..2100000000) }
-        } else ciCode ?: 1
+        versionCode = ciCode ?: 1
         versionName = "0.1.${ciCode ?: 0}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-    if (previewKey != null) {
-        require(file(previewKey).isFile) { "Missing preview signing key" }
-        signingConfigs.create("localPreview") {
-            initWith(signingConfigs.getByName("debug"))
-            storeFile = file(previewKey)
-        }
     }
     // Keys come from protected storage only, see ADR 0004. Without them, debug uses Android's default
     // key and release stays unsigned.
@@ -43,12 +32,6 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             signing("debug")?.let { signingConfig = it }
-            if (previewKey != null) {
-                applicationIdSuffix = ".debug.pr14"
-                signingConfig = signingConfigs.getByName("localPreview")
-                versionNameSuffix = "-preview"
-                sourceSets.getByName("debug").setRoot("src/preview")
-            }
         }
         create("local") {
             initWith(getByName("debug"))
@@ -70,7 +53,7 @@ android {
         }
     }
     // Instrumentation tests may uninstall their target, so they never run against an everyday app.
-    testBuildType = if (previewKey != null) "debug" else "deviceTest"
+    testBuildType = "deviceTest"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

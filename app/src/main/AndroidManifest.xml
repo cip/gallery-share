@@ -3,10 +3,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Without it Android hides photo location, so the bytes no longer match the synced original. -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
-    <!-- Only to take over settings from the earlier preview. -->
-    <queries>
-        <package android:name="at.cip.galleryshare.debug.pr14" />
-    </queries>
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
         <activity android:name=".SettingsActivity" android:exported="true">
             <intent-filter>

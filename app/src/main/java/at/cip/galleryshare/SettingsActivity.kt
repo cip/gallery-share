@@ -10,7 +10,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SettingsInput
@@ -46,22 +45,12 @@ class SettingsActivity : Activity() {
             text = getString(R.string.installed_version, info.versionName, code)
         })
         layout.addView(TextView(this).apply {
-            text = "Configure and test your connection here. Sharing starts from your existing Android gallery."
+            text = getString(R.string.settings_intro)
         })
         layout.addView(Button(this).apply {
             setText(R.string.my_links)
             setOnClickListener { startActivity(Intent(this@SettingsActivity, SharesActivity::class.java)) }
         })
-        if (saved == null && packageName == AppIdentity.RELEASE.packageName && AppIdentity.PREVIEW.isInstalled(this)) {
-            layout.addView(Button(this).apply {
-                setText(R.string.take_over)
-                setOnClickListener {
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(Intent().setClassName(AppIdentity.PREVIEW.packageName,
-                        AppIdentity.TRANSFER_ACTIVITY), TRANSFER)
-                }
-            })
-        }
         val server = EditText(this).apply {
             hint = "https://cloud.example.org"
             setText(saved?.server.orEmpty())
@@ -84,17 +73,17 @@ class SettingsActivity : Activity() {
             minLines = 2
             setText(saved?.sourceDirectory.orEmpty())
         }
-        val save = Button(this).apply { text = "Save configuration" }
+        val save = Button(this).apply { text = getString(R.string.save) }
         val shareDirectory = EditText(this).apply {
             setHint(R.string.share_folder)
             setSingleLine()
             setText(saved?.shareDirectory.orEmpty().ifEmpty { ShareFolders.DEFAULT })
         }
-        val forget = Button(this).apply { text = "Forget configuration" }
+        val forget = Button(this).apply { setText(R.string.forget) }
         val status = TextView(this).apply {
-            text = if (saved == null) "Not configured. Connection test is read-only." else "Configuration stored securely on this device."
+            text = if (saved == null) getString(R.string.not_configured) else getString(R.string.configured)
         }
-        val check = Button(this).apply { text = "Check connection" }
+        val check = Button(this).apply { text = getString(R.string.check_connection) }
         listOf(server, user, password, source).forEach(layout::addView)
         layout.addView(TextView(this).apply { setText(R.string.share_setup) })
         layout.addView(shareDirectory)
@@ -192,7 +181,7 @@ class SettingsActivity : Activity() {
                     password.setHint(R.string.password)
                     source.text.clear()
                     shareDirectory.setText(ShareFolders.DEFAULT)
-                    status.text = "Configuration forgotten."
+                    status.text = getString(R.string.forgotten)
                 }.show()
         }
         check.setOnClickListener {
@@ -223,21 +212,6 @@ class SettingsActivity : Activity() {
         is SetupCheck.Result.MissingFolders ->
             getString(R.string.connection_missing, result.paths.joinToString("\n"))
         is SetupCheck.Result.Failed -> withDetail(result.reason.text(), result.detail)
-    }
-
-    @Deprecated("Sufficient for one platform activity result")
-    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
-        @Suppress("DEPRECATION")
-        super.onActivityResult(request, result, data)
-        if (request != TRANSFER) return
-        val value = data?.getStringExtra(AppIdentity.TRANSFER_DATA).takeIf { result == RESULT_OK }
-        val done = value != null && runCatching { SecureConnectionStore(this).import(value) }.getOrDefault(false)
-        Toast.makeText(this, if (done) R.string.taken_over else R.string.take_over_failed, Toast.LENGTH_LONG).show()
-        if (done) recreate()
-    }
-
-    private companion object {
-        const val TRANSFER = 1
     }
 
     override fun onDestroy() {
