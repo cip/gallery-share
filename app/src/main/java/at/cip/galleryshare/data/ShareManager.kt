@@ -34,7 +34,7 @@ class ShareManager(
         }
         // Folder names start with the date, which orders records without a timestamp.
         return Overview(items.sortedWith(compareByDescending<Item> { it.record.folder.take(17) }
-            .thenByDescending { it.record.created ?: 0 }), ids.size - items.size)
+            .thenByDescending { it.record.created ?: 0L }), ids.size - items.size)
     }
 
     /** Reads the current link, so a link removed or restricted in Nextcloud is never sent. */

@@ -252,6 +252,16 @@ class LinkPublisherTest {
         }
     }
 
+    @Test fun overviewSortsOldAndNewRecordsOfTheSameDay() {
+        jobs["old"] = """{"folder":"Photos 2026-12-27 a","linkAttempted":true}"""
+        jobs["new"] = ShareRecord("Photos 2026-12-27 b", true, mapOf("a.jpg" to 1L), 5L).encode()
+        jobs["newer"] = ShareRecord("Photos 2026-12-27 c", true, mapOf("a.jpg" to 1L), 6_000_000_000L).encode()
+        jobs["broken"] = "{}"
+        val overview = manager().overview()
+        assertEquals(listOf("newer", "new", "old"), overview.items.map { it.id })
+        assertEquals(1, overview.hidden)
+    }
+
     @Test fun olderRecordsAreRemovedOnlyWhileEveryCopyHasItsOriginal() {
         publisher().publish(photos)
         val id = jobs.keys.single()

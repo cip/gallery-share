@@ -23,7 +23,18 @@ class SettingsLaunchTest {
     @Test fun linkOverviewOpensWithoutNetwork() {
         val intent = Intent(InstrumentationRegistry.getInstrumentation().targetContext, SharesActivity::class.java)
         ActivityScenario.launch<SharesActivity>(intent).use { scenario ->
-            scenario.onActivity { assertNotNull(it.window.decorView) }
+            // The list loads on a worker, so wait for either entries or a message.
+            var loaded = false
+            repeat(50) {
+                scenario.onActivity {
+                    val content = it.findViewById<android.view.ViewGroup>(android.R.id.content)
+                    val layout = (content.getChildAt(0) as android.view.ViewGroup).getChildAt(0) as android.view.ViewGroup
+                    loaded = (layout.getChildAt(1) as android.widget.TextView).text.isNotEmpty() ||
+                        (layout.getChildAt(2) as android.view.ViewGroup).childCount > 0
+                }
+                if (!loaded) Thread.sleep(100)
+            }
+            org.junit.Assert.assertTrue("list did not load", loaded)
         }
     }
 }
