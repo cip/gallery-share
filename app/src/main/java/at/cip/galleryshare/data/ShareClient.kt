@@ -19,6 +19,10 @@ import java.net.NoRouteToHostException
 import java.net.URI
 import java.net.UnknownHostException
 import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
@@ -39,7 +43,8 @@ class ShareFolders(settings: NextcloudSettings) {
     /** Accepts a file at any depth below a photo folder. */
     fun sourceFile(path: String): String = safety.requireSource(path)
 
-    val readme: String get() = safety.requireShareChild("$destination/Readme.md")
+    val readme: String get() = safety.requireShareChild("$destination/$README")
+    val marker: String get() = safety.requireShareChild("$destination/$MARKER")
 
     /** The share folder after its parent folders. */
     fun destinationSteps(): List<String> =
@@ -54,6 +59,12 @@ class ShareFolders(settings: NextcloudSettings) {
         safety.requireShareChild(requireNotNull(PhotoReadOnlyMatcher.candidate(shareFolder(folder), nfc(name))))
 
     companion object {
+        const val DEFAULT = "/GalleryShare"
+        private const val README = "Readme.md"
+        private const val MARKER = ".gallery-share.json"
+
+        /** Whether this app could have put [name] into the share folder. */
+        fun isOwn(name: String, folder: Boolean) = if (folder) FOLDER.matches(name) else name == README
         private val FOLDER = Regex("Photos \\d{4}-\\d{2}-\\d{2} [0-9a-f]{16}")
         fun nfc(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFC)
     }
@@ -61,7 +72,7 @@ class ShareFolders(settings: NextcloudSettings) {
 
 enum class ShareFailure {
     SETUP, OFFLINE, CERTIFICATE, NOT_NEXTCLOUD, UNAVAILABLE, SIGN_IN, DENIED,
-    EMPTY, LIMIT, SOURCE_MISSING, SOURCE_FOLDER, TOO_MANY_MATCHES, DESTINATION_MISSING, NO_SPACE, SOURCE_CHANGED, INCOMPLETE,
+    EMPTY, LIMIT, SOURCE_MISSING, SOURCE_FOLDER, TOO_MANY_MATCHES, DESTINATION_MISSING, DESTINATION_FOREIGN, NO_SPACE, SOURCE_CHANGED, INCOMPLETE,
     LINK_DENIED, NOT_PUBLIC, NETWORK, CANCELLED
 }
 
@@ -91,8 +102,8 @@ data class PublicLink(val url: String, val expires: String?)
 /**
  * The only component that writes to Nextcloud. It can create a folder, COPY a verified source version
  * into it without overwriting, and create a read-only link. DELETE is limited to such links and
- * folders, never the share folder itself or a photo folder. The only upload is a fixed Readme in the share
- * folder. It never uploads photos and has no MOVE.
+ * folders, never the share folder itself or a photo folder. The only uploads are a fixed Readme and marker
+ * in the share folder. It never uploads photos and has no MOVE.
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     // Setup checks also run without test folders. Every write goes through this policy.
@@ -184,8 +195,32 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         }
     }
 
-    fun requireDestination() {
-        propfind(folders.destination, 0) ?: throw ShareStopped(ShareFailure.DESTINATION_MISSING)
+    sealed interface Destination {
+        data object Missing : Destination
+        /** Carries this app's marker file. */
+        data object Owned : Destination
+        /** No marker, but nothing except this app's folders and Readme. */
+        data object Unmarked : Destination
+        data class Foreign(val names: List<String>) : Destination
+    }
+
+    fun destination(): Destination {
+        val marked = send(dav(folders.marker).get().build()) {
+            if (it.code == 404) return@send false
+            expect(it, 200)
+            val content = it.text()
+            runCatching { JSONObject(content).getString("app") == APP }.getOrDefault(false)
+        }
+        if (marked) return Destination.Owned
+        val entries = propfind(folders.destination, 1) ?: return Destination.Missing
+        val others = entries.filterNot { (name, size) -> ShareFolders.isOwn(name, size == FOLDER_SIZE) }.keys.sorted()
+        return if (others.isEmpty()) Destination.Unmarked else Destination.Foreign(others)
+    }
+
+    fun requireDestination() = when (destination()) {
+        Destination.Missing -> throw ShareStopped(ShareFailure.DESTINATION_MISSING)
+        is Destination.Foreign -> throw ShareStopped(ShareFailure.DESTINATION_FOREIGN)
+        Destination.Owned, Destination.Unmarked -> Unit
     }
 
     fun requireSourceFolders() {
@@ -203,15 +238,27 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
 
     /** Creates the configured share folder and any missing parent. Existing folders stay as they are. */
     fun createDestination() {
+        if (folderExists(folders.destination)) return
         for (path in folders.destinationSteps()) {
             if (!folderExists(path)) send(dav(path).method("MKCOL", null).build()) { expect(it, 201) }
         }
     }
 
-    /** Explains the share folder to people browsing Nextcloud. Never replaces an existing file. */
-    fun writeReadme(text: String) {
-        val body = text.toRequestBody("text/markdown; charset=utf-8".toMediaType())
-        send(dav(folders.readme).header("If-None-Match", "*").put(body).build()) { if (it.code != 412) expect(it, 201) }
+    /** Marks the folder for this app. Contains no links, names or account data. */
+    fun writeMarker() {
+        val created = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+        putNew(folders.marker, "application/json",
+            """{"app": "$APP", "format": 1, "created": "$created", "url": "$PROJECT"}""" + "\n")
+    }
+
+    /** Explains the share folder to people browsing Nextcloud. */
+    fun writeReadme(text: String) = putNew(folders.readme, "text/markdown; charset=utf-8", text)
+
+    /** Never replaces an existing file. */
+    private fun putNew(path: String, type: String, text: String) {
+        val body = text.toByteArray().toRequestBody(type.toMediaType())
+        send(dav(path).header("If-None-Match", "*").put(body).build()) { if (it.code != 412) expect(it, 201) }
     }
 
     fun createFolder(folder: String) =
@@ -407,6 +454,8 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
 
     internal companion object {
         private val READS = setOf("GET", "PROPFIND", "SEARCH")
+        private const val APP = "gallery-share"
+        private const val PROJECT = "https://github.com/cip/gallery-share"
         private const val FOLDER_SIZE = -1L
         private const val MAX_TEXT = 1024 * 1024
         /** Nextcloud allows 100 conditions and returns 100 results unless a limit is given. */

@@ -106,11 +106,17 @@
     <string name="link_ambiguous">Found more than once in Nextcloud:\n%1$s\nKeep one of them, or enter a more specific photo folder in Nextcloud settings.</string>
     <string name="link_same_name">Several selected photos have the same name: %1$s. Share them in separate links.</string>
     <string name="check_scope">These extra checks look only directly in your photo folders, not in subfolders. Create link includes subfolders.</string>
-    <string name="create_share_folder">Create share folder?</string>
+    <string name="share_folder_title">Share folder</string>
+    <string name="use_folder">Use folder</string>
+    <string name="use_anyway">Use anyway</string>
+    <string name="confirm_use_folder">Use %1$s for Gallery Share? The app adds a short Readme and a small file that marks the folder as its own.</string>
+    <string name="confirm_foreign_folder">%1$s already contains other files or folders, for example: %2$s. A separate folder such as /GalleryShare is safer. The app would only add its own subfolders and never delete anything else. Use this folder anyway?</string>
+    <string name="folder_owned">The share folder is set up for Gallery Share.</string>
+    <string name="failure_destination_foreign">The share folder contains other files and is not confirmed for Gallery Share. Tap Check connection under Nextcloud settings to confirm it, or enter another folder.</string>
     <string name="create_folder">Create</string>
-    <string name="confirm_create_folder">%1$s does not exist in Nextcloud yet. The app can create it and add a short Readme that explains the folder.</string>
-    <string name="creating_folder">Creating share folder…</string>
-    <string name="folder_created">Share folder created.</string>
-    <string name="folder_created_no_readme">Share folder created, but the Readme could not be saved. Sharing works without it.</string>
-    <string name="readme_text"># Gallery Share\n\nThe Gallery Share app keeps copies of photos here for links you have sent. Each link has its own subfolder. Your originals stay in your photo folders.\n\n- To end a link and delete its copies, use **My links** in the app.\n- If you delete a subfolder here, its link stops working.\n- Do not put your own files here or share this folder itself.\n- Leave this folder out of your photo sync. Otherwise the copies may appear in your gallery.\n</string>
+    <string name="confirm_create_folder">%1$s does not exist in Nextcloud yet. The app can create it and add a short Readme and a small file that marks the folder as its own.</string>
+    <string name="creating_folder">Setting up share folder…</string>
+    <string name="folder_created">Share folder ready.</string>
+    <string name="folder_created_no_readme">Share folder ready, but the Readme could not be saved. Sharing works without it.</string>
+    <string name="readme_text"># Gallery Share\n\nThe Gallery Share app keeps copies of photos here for links you have sent. Each link has its own subfolder. Your originals stay in your photo folders.\n\n- To end a link and delete its copies, use **My links** in the app.\n- If you delete a subfolder here, its link stops working.\n- Do not put your own files here or share this folder itself.\n- Leave this folder out of your photo sync. Otherwise the copies may appear in your gallery.\n\nThe hidden file `.gallery-share.json` tells the app that this folder is its own.\n\nAbout the app: https://github.com/cip/gallery-share\n</string>
 </resources>

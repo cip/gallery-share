@@ -15,6 +15,8 @@ import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SettingsInput
 import at.cip.galleryshare.data.SettingsInput.Kind
 import at.cip.galleryshare.data.SetupCheck
+import at.cip.galleryshare.data.ShareClient.Destination
+import at.cip.galleryshare.data.ShareFolders
 import java.util.concurrent.Executors
 
 /** Connection settings are encrypted by SecureConnectionStore. */
@@ -72,12 +74,13 @@ class SettingsActivity : Activity() {
             setText(saved?.sourceDirectory.orEmpty())
         }
         val save = Button(this).apply { text = "Save configuration" }
+        val preview = packageName.endsWith(".debug.pr14")
+        val defaultFolder = if (preview) ShareFolders.DEFAULT else ""
         val shareDirectory = EditText(this).apply {
             setHint(R.string.share_folder)
             setSingleLine()
-            setText(saved?.shareDirectory.orEmpty())
+            setText(saved?.shareDirectory.orEmpty().ifEmpty { defaultFolder })
         }
-        val preview = packageName.endsWith(".debug.pr14")
         val forget = Button(this).apply { text = "Forget configuration" }
         val status = TextView(this).apply {
             text = if (saved == null) "Not configured. Connection test is read-only." else "Configuration stored securely on this device."
@@ -127,13 +130,21 @@ class SettingsActivity : Activity() {
             background({ SetupCheck(settings).run() }) { result ->
                 status.text = prefix + describe(result)
                 val folder = settings.shareDirectory
-                if (!preview || result !is SetupCheck.Result.MissingFolders || folder !in result.paths) return@background
-                dialog = AlertDialog.Builder(this).setTitle(R.string.create_share_folder)
-                    .setMessage(getString(R.string.confirm_create_folder, folder))
+                val destination = (result as? SetupCheck.Result.Ready)?.destination
+                val missing = (result as? SetupCheck.Result.MissingFolders)?.paths.orEmpty()
+                val (question, button) = when {
+                    !preview -> return@background
+                    folder in missing -> getString(R.string.confirm_create_folder, folder) to R.string.create_folder
+                    destination == Destination.Unmarked -> getString(R.string.confirm_use_folder, folder) to R.string.use_folder
+                    destination is Destination.Foreign -> getString(R.string.confirm_foreign_folder, folder,
+                        destination.names.take(3).joinToString()) to R.string.use_anyway
+                    else -> return@background
+                }
+                dialog = AlertDialog.Builder(this).setTitle(R.string.share_folder_title).setMessage(question)
                     .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.create_folder) { _, _ ->
+                    .setPositiveButton(button) { _, _ ->
                         status.setText(R.string.creating_folder)
-                        background({ SetupCheck(settings).createShareFolder(getString(R.string.readme_text)) }) { created ->
+                        background({ SetupCheck(settings).prepareShareFolder(getString(R.string.readme_text)) }) { created ->
                             when (created) {
                                 is SetupCheck.Creation.Created -> startCheck(settings, prefix + getString(
                                     if (created.readme) R.string.folder_created else R.string.folder_created_no_readme) + "\n")
@@ -174,7 +185,7 @@ class SettingsActivity : Activity() {
                     password.text.clear()
                     password.setHint(R.string.password)
                     source.text.clear()
-                    shareDirectory.text.clear()
+                    shareDirectory.setText(defaultFolder)
                     status.text = "Configuration forgotten."
                 }.show()
         }
@@ -197,7 +208,12 @@ class SettingsActivity : Activity() {
 
     private fun describe(result: SetupCheck.Result): String = when (result) {
         is SetupCheck.Result.Ready -> getString(R.string.connection_ok, result.folders) + "\n" +
-            getString(if (result.subfolders) R.string.subfolders_included else R.string.subfolders_unavailable)
+            getString(if (result.subfolders) R.string.subfolders_included else R.string.subfolders_unavailable) +
+            when (result.destination) {
+                Destination.Owned -> "\n" + getString(R.string.folder_owned)
+                is Destination.Foreign -> "\n" + getString(R.string.failure_destination_foreign)
+                else -> ""
+            }
         is SetupCheck.Result.MissingFolders ->
             getString(R.string.connection_missing, result.paths.joinToString("\n"))
         is SetupCheck.Result.Failed -> withDetail(result.reason.text(), result.detail)

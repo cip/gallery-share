@@ -30,7 +30,8 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     var publicStatus = 200
     var searchStatus = 207
     var creatable = emptySet<String>()
-    var readme: String? = null
+    /** Files directly in a share folder, such as the marker. */
+    val rootFiles = mutableMapOf<String, String>()
     var beforeCopy: () -> Unit = {}
 
     enum class Fault { NONE, DROP_REQUEST, DROP_RESPONSE, SERVER_ERROR }
@@ -39,7 +40,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     private fun etag(content: String) = "\"${content.hashCode()}\""
     private fun path(encoded: String) = URLDecoder.decode(encoded.replace("+", "%2B"), "UTF-8")
         .removePrefix("/nc/remote.php/dav/files/user")
-    fun files(folder: String) = copies.filterKeys { it.startsWith("$folder/") }.mapKeys { it.key.substringAfterLast('/') }
+    fun files(folder: String) = copies.filterKeys { it.substringBeforeLast('/') == folder }.mapKeys { it.key.substringAfterLast('/') }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -86,12 +87,14 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 Triple(201, "", null)
             }
             "PUT" -> {
-                assertEquals("/New/Gallery Share/Readme.md", path)
+                assertTrue(path, path.substringAfterLast('/') in listOf("Readme.md", ".gallery-share.json"))
                 assertEquals("*", request.header("If-None-Match"))
-                if (readme != null) return Triple(412, "", null)
-                readme = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                if (path.substringBeforeLast('/') !in folders) return Triple(409, "", null)
+                if (path in rootFiles) return Triple(412, "", null)
+                rootFiles[path] = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
                 Triple(201, "", null)
             }
+            "GET" -> rootFiles[path]?.let { Triple(200, it, null) } ?: Triple(404, "", null)
             "DELETE" -> {
                 assertTrue(path, path.matches(Regex("/Test/Shares/Photos [^/]+")))
                 assertTrue("deleted below a live link", links.none { it.getString("path") == path })
@@ -157,7 +160,9 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     private fun multistatus(entries: String) = """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">$entries</d:multistatus>"""
 
     private fun listing(folder: String, depth: String) = multistatus(entry(folder, null) +
-        if (depth == "0") "" else files(folder).entries.joinToString("") { entry("$folder/${it.key}", it.value) })
+        if (depth == "0") "" else ((copies + rootFiles).filterKeys { it.substringBeforeLast('/') == folder }.entries
+            .joinToString("") { entry(it.key, it.value) } +
+            folders.filter { it.substringBeforeLast('/') == folder }.joinToString("") { entry(it, null) }))
 }
 
 class LinkPublisherTest {
@@ -205,31 +210,55 @@ class LinkPublisherTest {
         assertEquals(SetupCheck.Result.MissingFolders(listOf("/Camera")), check(both))
         assertEquals(ShareFailure.SOURCE_MISSING, failure(publisher(settings = both).publish(photos)))
         cloud.folders.add("/Camera")
-        assertEquals(SetupCheck.Result.Ready(3, true), check(both))
+        assertEquals(SetupCheck.Result.Ready(3, true, ShareClient.Destination.Unmarked), check(both))
         assertEquals(SetupCheck.Result.Ready(1, true), check(settings.copy(shareDirectory = "")))
         cloud.searchStatus = 405
-        assertEquals(SetupCheck.Result.Ready(2, false), check())
+        assertEquals(SetupCheck.Result.Ready(2, false, ShareClient.Destination.Unmarked), check())
         assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
     }
 
-    @Test fun shareFolderIsCreatedWithParentsAndNeverReplacesAReadme() {
+    private fun setup(settings: NextcloudSettings) =
+        SetupCheck(settings, ShareClient(settings, OkHttpClient.Builder().addInterceptor(cloud).build()))
+
+    @Test fun shareFolderIsCreatedMarkedAndRecognized() {
         val target = settings.copy(shareDirectory = "/New/Gallery Share")
-        fun setup(settings: NextcloudSettings = target) =
-            SetupCheck(settings, ShareClient(settings, OkHttpClient.Builder().addInterceptor(cloud).build()))
-        assertEquals(SetupCheck.Result.MissingFolders(listOf("/New/Gallery Share")), setup().run())
+        assertEquals(SetupCheck.Result.MissingFolders(listOf("/New/Gallery Share")), setup(target).run())
         cloud.creatable = setOf("/New", "/New/Gallery Share")
-        cloud.fault = { if (it.method == "PUT") FakeNextcloud.Fault.SERVER_ERROR else FakeNextcloud.Fault.NONE }
-        assertEquals(SetupCheck.Creation.Created(readme = false), setup().createShareFolder("text"))
+        cloud.fault = { if (it.url.encodedPath.endsWith("Readme.md")) FakeNextcloud.Fault.SERVER_ERROR else FakeNextcloud.Fault.NONE }
+        assertEquals(SetupCheck.Creation.Created(readme = false), setup(target).prepareShareFolder("text"))
         cloud.fault = { FakeNextcloud.Fault.NONE }
-        assertEquals(SetupCheck.Creation.Created(readme = true), setup().createShareFolder("text"))
-        assertEquals(SetupCheck.Creation.Created(readme = true), setup().createShareFolder("other"))
-        assertEquals("text", cloud.readme)
+        assertEquals(SetupCheck.Creation.Created(readme = true), setup(target).prepareShareFolder("text"))
+        assertEquals(SetupCheck.Creation.Created(readme = true), setup(target).prepareShareFolder("other"))
+        assertEquals("text", cloud.rootFiles["/New/Gallery Share/Readme.md"])
+        val marker = JSONObject(cloud.rootFiles.getValue("/New/Gallery Share/.gallery-share.json"))
+        assertEquals(setOf("app", "format", "created", "url"), marker.keySet())
+        java.time.Instant.parse(marker.getString("created"))
         assertEquals(2, cloud.log.count { it == "MKCOL" })
-        assertEquals(SetupCheck.Result.Ready(2, true), setup().run())
+        assertEquals(SetupCheck.Result.Ready(2, true, ShareClient.Destination.Owned), setup(target).run())
         cloud.log.clear()
         assertEquals(SetupCheck.Creation.Failed(ShareFailure.SETUP, ""),
-            setup(settings.copy(shareDirectory = "/Test/Photos/New")).createShareFolder("text"))
+            setup(settings.copy(shareDirectory = "/Test/Photos/New")).prepareShareFolder("text"))
         assertTrue(cloud.log.none { it in listOf("MKCOL", "PUT") })
+    }
+
+    @Test fun foldersWithOtherContentNeedConfirmation() {
+        // Shares from earlier previews have no marker, but contain only app folders.
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        assertEquals(ShareClient.Destination.Unmarked, (setup(settings).run() as SetupCheck.Result.Ready).destination)
+        cloud.rootFiles["/Test/Shares/taxes.pdf"] = "private"
+        cloud.folders.add("/Test/Shares/Album")
+        assertEquals(ShareClient.Destination.Foreign(listOf("Album", "taxes.pdf")),
+            (setup(settings).run() as SetupCheck.Result.Ready).destination)
+        jobs.clear()
+        cloud.log.clear()
+        assertEquals(ShareFailure.DESTINATION_FOREIGN, failure(publisher().publish(photos)))
+        assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST", "PUT") })
+        assertEquals(SetupCheck.Creation.Created(readme = true), setup(settings).prepareShareFolder("text"))
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        assertEquals("private", cloud.rootFiles["/Test/Shares/taxes.pdf"])
+        // A marker of something else does not count.
+        cloud.rootFiles["/Test/Shares/.gallery-share.json"] = "{}"
+        assertTrue((setup(settings).run() as SetupCheck.Result.Ready).destination is ShareClient.Destination.Foreign)
     }
 
     /** Moves the fixture photos into month folders below one configured folder. */

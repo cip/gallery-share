@@ -5,7 +5,7 @@ Available only in the local preview build. See [ADR 0003](adr/0003-test-folder-l
 ## Set up once
 
 1. In Gallery Share, open Nextcloud settings and enter your main photo folder, for example `/Photos`. Subfolders are included, so new month folders need no change.
-2. Enter a share folder outside your photo folders, for example `/GalleryShare`, and save. The password can stay blank if one is already saved. If the folder is missing, the app offers to create it with a short Readme.
+2. Keep the suggested share folder `/GalleryShare` or enter another one outside your photo folders, and save. The password can stay blank if one is already saved. If the folder is missing, the app offers to create it. It adds a short Readme and `.gallery-share.json`, which marks the folder as its own. If an existing folder contains other files, the app asks before using it.
 3. The check reports missing folders and whether the server can search subfolders.
 
 Leave the share folder out of your photo sync, and do not share the folder itself.
