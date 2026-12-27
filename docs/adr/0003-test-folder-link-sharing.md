@@ -33,4 +33,4 @@ A run handles at most 100 photos and transfers only metadata. Stored copies are 
 
 ## Verification
 
-JVM tests run the production code against a stateful provider with lost requests, lost responses and server errors. Live checks must confirm `If-Match` on COPY, link permissions and anonymous access, and compare the source files before and after. The managed server accepted `SEARCH` in the setup check (maintainer report, 2026-12-27).
+JVM tests run the production code against a stateful provider with lost requests, lost responses and server errors. Live checks must confirm `If-Match` on COPY, link permissions and anonymous access, and compare the source files before and after. The managed server accepted `SEARCH` in the setup check, and creating the share folder from the app worked (maintainer reports, 2026-12-27).
