@@ -6,6 +6,7 @@ import android.widget.TextView
 import android.net.Uri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,7 +19,7 @@ class ShareIntentTest {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             clipData = ClipData.newRawUri("test", uri)
-            setClassName("at.cip.galleryshare.debug", ShareActivity::class.java.name)
+            setClassName(InstrumentationRegistry.getInstrumentation().targetContext, ShareActivity::class.java.name)
         }
         ActivityScenario.launch<ShareActivity>(intent).use { scenario ->
             scenario.onActivity { assertCount(it, 1) }
@@ -31,7 +32,7 @@ class ShareIntentTest {
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(
                 Uri.parse("content://gallery/a"), Uri.parse("content://gallery/b")
             ))
-            setClassName("at.cip.galleryshare.debug", ShareActivity::class.java.name)
+            setClassName(InstrumentationRegistry.getInstrumentation().targetContext, ShareActivity::class.java.name)
         }
         ActivityScenario.launch<ShareActivity>(intent).use { scenario ->
             scenario.onActivity { assertCount(it, 2) }
@@ -46,7 +47,7 @@ class ShareIntentTest {
                 addItem(ClipData.Item(first))
                 addItem(ClipData.Item(Uri.parse("content://gallery/b")))
             }
-            setClassName("at.cip.galleryshare.debug", ShareActivity::class.java.name)
+            setClassName(InstrumentationRegistry.getInstrumentation().targetContext, ShareActivity::class.java.name)
         }
         ActivityScenario.launch<ShareActivity>(intent).use { scenario ->
             scenario.onActivity { assertCount(it, 2) }

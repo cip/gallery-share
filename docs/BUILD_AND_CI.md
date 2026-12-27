@@ -21,6 +21,15 @@ Uploaded artifacts: APK, JVM/model test report, instrumentation report. An artif
 
 Never conflate successful compile with an executed emulator test. Report job status and precise commit SHA.
 
-## Implementation note
+## Configured local preview updates
 
-This is an **Android shell and domain model only**. No live Nextcloud transport, upload, COPY, DELETE, authentication or public-link creation has been implemented. Do not treat model tests as proof of real-provider behavior.
+For the existing `at.cip.galleryshare.debug.pr14` installation only, follow [ADR 0002](adr/0002-local-preview.md). Use a trusted checkout, Java 17 on PATH, Gradle 8.9 (`GRADLE` may point to the executable), `ANDROID_HOME`, SDK build tools 35, `aapt2`, Python 3 and the local ADB workflow. With the verified localhost serial:
+
+```sh
+python -B -m unittest discover -s tools
+python tools/update_preview.py --serial "$SERIAL"
+```
+
+Only the first enrollment of the configured code-1 preview uses `--initialize`. Keep `~/.local/share/gallery-share/preview` private and backed up securely, including the debug key and version counter. Never upload this state to CI. Failed builds may skip codes. Do not reset the counter. This path requires the existing encrypted preferences file and checks that the saved connection is readable after installation. The read-only instrumentation test replaces the running app process. Save edits before updating.
+
+Never run `connectedDebugAndroidTest` against a configured phone: test tooling can uninstall the target. Use an isolated emulator for the general suite. Regular CI APKs remain separate, ephemeral debug builds.
