@@ -2,6 +2,7 @@ package at.cip.galleryshare
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.widget.Button
@@ -42,6 +43,10 @@ class SettingsActivity : Activity() {
         })
         layout.addView(TextView(this).apply {
             text = "Configure and test your connection here. Sharing starts from your existing Android gallery."
+        })
+        layout.addView(Button(this).apply {
+            setText(R.string.my_links)
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, SharesActivity::class.java)) }
         })
         val server = EditText(this).apply {
             hint = "https://cloud.example.org"

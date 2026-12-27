@@ -90,6 +90,10 @@ class SecureConnectionStore(context: Context) {
             val (iv, data) = encrypt(value, "job:$id")
             check(prefs.edit().putString("job:$id", "$iv:$data").commit())
         }
+
+        override fun ids() = prefs.all.keys.filter { it.startsWith("job:") }.map { it.removePrefix("job:") }
+
+        override fun remove(id: String) = check(prefs.edit().remove("job:$id").commit())
     }
 
     fun clear() {

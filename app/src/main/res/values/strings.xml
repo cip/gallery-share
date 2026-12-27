@@ -83,4 +83,20 @@
     <string name="failure_unavailable">Nextcloud is temporarily unavailable or blocks requests after failed sign-ins. Wait a few minutes.</string>
     <string name="failure_denied">Sign-in works, but this account has no permission for this folder or action.</string>
     <string name="failure_source_missing">The test photo folder does not exist in Nextcloud. Check it under Nextcloud settings.</string>
+    <string name="my_links">My links</string>
+    <string name="link_title">%1$s · %2$d photo(s)</string>
+    <string name="unfinished_link">Not finished, no link created.</string>
+    <string name="remove_link">Remove</string>
+    <string name="confirm_remove">The link stops working for everyone. The copies in your share folder are deleted. Your original photos stay unchanged.</string>
+    <string name="checking_link">Checking link…</string>
+    <string name="removing_link">Removing link and copies…</string>
+    <string name="link_removed">Removed. The link no longer works. Your original photos are unchanged.</string>
+    <string name="folder_kept">The link no longer works. The folder was kept because it contains files that cannot be confirmed as copies. Check it in Nextcloud.</string>
+    <string name="link_moved">The folder of this link was moved or renamed in Nextcloud. The link still works. Tap Remove to turn it off.</string>
+    <string name="moved_revoked">The link no longer works. Its folder was moved or renamed, so the copies were kept. Delete them in Nextcloud if you no longer need them.</string>
+    <string name="no_active_link">This link no longer exists in Nextcloud. You can remove the entry.</string>
+    <string name="manage_retry">Nextcloud did not confirm this. Try again. Nothing outside this share was changed.</string>
+    <string name="no_links">No links yet. Select photos in your gallery and share them with Gallery Share.</string>
+    <string name="hidden_links">%1$d more link(s) belong to another account or cannot be read.</string>
+    <string name="setup_needed_links">Set up Nextcloud first.</string>
 </resources>

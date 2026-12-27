@@ -1,0 +1,90 @@
+package at.cip.galleryshare.data
+
+import okhttp3.OkHttpClient
+
+/** Lists app-created shares and removes them. Never touches photo folders or the share folder itself. */
+class ShareManager(
+    private val settings: NextcloudSettings,
+    private val journal: LinkJournal,
+    private val http: OkHttpClient? = null
+) {
+    data class Item(val id: String, val record: ShareRecord)
+
+    /** [hidden] counts records of another account and records that can no longer be read. */
+    data class Overview(val items: List<Item>, val hidden: Int)
+
+    sealed interface Result {
+        data class Link(val link: PublicLink) : Result
+        data object Removed : Result
+        /** The link is gone, but the folder holds something this app did not put there. */
+        data object FolderKept : Result
+        /** The folder was moved or renamed in Nextcloud. Its link still works. */
+        data object Moved : Result
+        /** As [Moved], but the link is gone. The app no longer knows where the copies are. */
+        data object MovedRevoked : Result
+        data object NoLink : Result
+        data class Failed(val reason: ShareFailure) : Result
+    }
+
+    fun overview(): Overview {
+        val ids = journal.ids()
+        val items = ids.mapNotNull { id ->
+            runCatching { journal.read(id)?.let(ShareRecord::decode) }.getOrNull()
+                ?.takeIf { it.belongsTo(settings) }?.let { Item(id, it) }
+        }
+        // Folder names start with the date, which orders records without a timestamp.
+        return Overview(items.sortedWith(compareByDescending<Item> { it.record.folder.take(17) }
+            .thenByDescending { it.record.created ?: 0 }), ids.size - items.size)
+    }
+
+    /** Reads the current link, so a link removed or restricted in Nextcloud is never sent. */
+    fun link(id: String): Result = locked(id) { record, cloud ->
+        if (cloud.list(record.folder) == null) {
+            return@locked if (cloud.hasMovedLink(record.folder, record.url)) Result.Moved else Result.NoLink
+        }
+        val link = cloud.findLink(record.folder) ?: return@locked Result.NoLink
+        cloud.requirePublic(link)
+        Result.Link(link)
+    }
+
+    fun remove(id: String): Result = locked(id) { record, cloud ->
+        if (cloud.list(record.folder) == null) {
+            if (cloud.hasMovedLink(record.folder, record.url)) {
+                cloud.removeMovedLinks(record.folder, record.url)
+                journal.remove(id)
+                return@locked Result.MovedRevoked
+            }
+        } else {
+            cloud.removeLinks(record.folder)
+            // List again after revocation, directly before the only delete.
+            val present = cloud.list(record.folder).orEmpty()
+            val owned = present.all { (name, size) ->
+                if (record.files != null) record.files[name] == size
+                // Without a file list, only delete what is demonstrably a copy of an existing original.
+                else size >= 0 && cloud.findSource(name, size) is ShareClient.Source.Verified
+            }
+            if (!owned) return@locked Result.FolderKept
+            cloud.deleteFolder(record.folder)
+            if (cloud.list(record.folder) != null) throw ShareStopped(ShareFailure.INCOMPLETE)
+        }
+        journal.remove(id)
+        Result.Removed
+    }
+
+    private fun locked(id: String, action: (ShareRecord, ShareClient) -> Result): Result =
+        synchronized(LinkPublisher.LOCK) {
+            try {
+                val record = journal.read(id)?.let(ShareRecord::decode) ?: return@synchronized Result.Removed
+                if (!record.belongsTo(settings)) throw ShareStopped(ShareFailure.SETUP)
+                val target = settings.copy(testDestination = record.destination ?: settings.testDestination)
+                try {
+                    TestFolders(target)
+                } catch (_: IllegalArgumentException) {
+                    throw ShareStopped(ShareFailure.SETUP)
+                }
+                action(record, if (http == null) ShareClient(target) else ShareClient(target, http))
+            } catch (error: Exception) {
+                Result.Failed(shareFailure(error))
+            }
+        }
+}

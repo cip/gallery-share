@@ -25,6 +25,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     val links = mutableListOf<JSONObject>()
     val log = mutableListOf<String>()
     var expected = names.toSet()
+    private var linkCount = 0
     var reportedPermissions = 17
     var publicStatus = 200
     var beforeCopy: () -> Unit = {}
@@ -79,6 +80,14 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 copies[target] = content
                 Triple(201, "", null)
             }
+            "DELETE" -> {
+                assertTrue(path, path.matches(Regex("/Test/Shares/Photos [^/]+")))
+                assertTrue("deleted below a live link", links.none { it.getString("path") == path })
+                if (!folders.remove(path)) Triple(404, "", null) else {
+                    copies.keys.removeAll { it.startsWith("$path/") }
+                    Triple(204, "", null)
+                }
+            }
             else -> throw AssertionError("Forbidden method ${request.method}")
         }
     }
@@ -87,7 +96,10 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
         assertEquals("true", request.header("OCS-APIRequest"))
         val data: Any = if (request.method == "GET") {
             val path = request.url.queryParameter("path")
-            JSONArray(links.filter { it.getString("path") == path })
+            JSONArray(links.filter { path == null || it.getString("path") == path })
+        } else if (request.method == "DELETE") {
+            assertTrue(links.removeAll { it.getString("id") == request.url.pathSegments.last() })
+            JSONArray()
         } else {
             assertEquals("POST", request.method)
             val form = Buffer().also { request.body!!.writeTo(it) }.readUtf8().split('&')
@@ -96,9 +108,9 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
             assertEquals("1", form["permissions"])
             val folder = form.getValue("path")
             assertEquals("partial set published", expected, files(folder).keys)
-            JSONObject().put("id", "${links.size + 1}").put("share_type", 3).put("path", folder)
+            JSONObject().put("id", "${++linkCount}").put("share_type", 3).put("path", folder)
                 .put("permissions", reportedPermissions).put("password", JSONObject.NULL).put("hide_download", 0)
-                .put("expiration", JSONObject.NULL).put("url", "https://example.org/nc/s/token${links.size + 1}")
+                .put("expiration", JSONObject.NULL).put("url", "https://example.org/nc/s/token$linkCount")
                 .also(links::add)
         }
         return JSONObject().put("ocs", JSONObject().put("meta", JSONObject().put("statuscode", 200)).put("data", data)).toString()
@@ -128,6 +140,8 @@ class LinkPublisherTest {
     private val journal = object : LinkJournal {
         override fun read(id: String) = jobs[id]
         override fun write(id: String, value: String) { jobs[id] = value }
+        override fun ids() = jobs.keys.toList()
+        override fun remove(id: String) { jobs.remove(id) }
     }
     private var folderCount = 0
     private val photos = photos(cloud)
@@ -139,6 +153,9 @@ class LinkPublisherTest {
     private fun publisher(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings) = LinkPublisher(
         settings, journal, OkHttpClient.Builder().followRedirects(false).addInterceptor(cloud).build()
     ) { "Photos 2026-12-27 %016x".format(++folderCount) }
+
+    private fun manager(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings) =
+        ShareManager(settings, journal, OkHttpClient.Builder().followRedirects(false).addInterceptor(cloud).build())
 
     private fun failure(outcome: Outcome) = (outcome as Outcome.Failed).reason
 
@@ -188,6 +205,99 @@ class LinkPublisherTest {
         assertEquals(ShareFailure.DESTINATION_MISSING, failure(publisher().publish(photos)))
     }
 
+    @Test fun removalRevokesLinkAndDeletesOnlyItsCopies() {
+        val before = cloud.sources.toMap()
+        publisher().publish(photos)
+        publisher().publish(photos.take(2).also { cloud.expected = it.map(LinkPublisher.Photo::name).toSet() })
+        val item = manager().overview().items.single { it.record.files!!.size == 3 }
+        assertEquals("https://example.org/nc/s/token1", (manager().link(item.id) as ShareManager.Result.Link).link.url)
+        assertEquals(ShareManager.Result.Removed, manager().remove(item.id))
+        assertEquals(listOf("2"), cloud.links.map { it.getString("id") })
+        assertEquals(2, cloud.copies.size)
+        assertEquals(before, cloud.sources)
+        assertEquals(1, manager().overview().items.size)
+        cloud.expected = names.toSet()
+        assertEquals("https://example.org/nc/s/token3", (publisher().publish(photos) as Outcome.Shared).link.url)
+    }
+
+    @Test fun removalKeepsUnknownFilesButStillRevokesTheLink() {
+        publisher().publish(photos)
+        val folder = cloud.links.single().getString("path")
+        cloud.copies["$folder/mine.jpg"] = "mine"
+        val item = manager().overview().items.single()
+        assertEquals(ShareManager.Result.FolderKept, manager().remove(item.id))
+        assertTrue(cloud.links.isEmpty())
+        assertEquals(4, cloud.files(folder).size)
+        assertEquals(ShareManager.Result.NoLink, manager().link(item.id))
+        cloud.copies.remove("$folder/mine.jpg")
+        assertEquals(ShareManager.Result.Removed, manager().remove(item.id))
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test fun linksOfMovedOrRenamedFoldersAreStillRevoked() {
+        for (target in listOf<(String) -> String>({ "/Else/$it" }, { "/Test/Shares/Birthday" })) {
+            publisher().publish(photos)
+            val id = jobs.keys.single()
+            val link = cloud.links.single()
+            val old = link.getString("path")
+            val moved = target(old.substringAfterLast('/'))
+            cloud.folders.remove(old)
+            cloud.folders.add(moved)
+            cloud.files(old).forEach { (name, content) -> cloud.copies.remove("$old/$name"); cloud.copies["$moved/$name"] = content }
+            link.put("path", moved)
+            assertEquals(ShareManager.Result.Moved, manager().link(id))
+            assertEquals(ShareManager.Result.MovedRevoked, manager().remove(id))
+            assertTrue(cloud.links.isEmpty() && jobs.isEmpty())
+            assertEquals(3, cloud.files(moved).size)
+        }
+    }
+
+    @Test fun olderRecordsAreRemovedOnlyWhileEveryCopyHasItsOriginal() {
+        publisher().publish(photos)
+        val id = jobs.keys.single()
+        val record = ShareRecord.decode(jobs.getValue(id))
+        jobs[id] = """{"folder":"${record.folder}","linkAttempted":true}"""
+        val original = cloud.sources.remove("/Test/Photos/a b.jpg")!!
+        assertEquals(ShareManager.Result.FolderKept, manager().remove(id))
+        assertEquals(3, cloud.copies.size)
+        cloud.sources["/Test/Photos/a b.jpg"] = original
+        assertEquals(ShareManager.Result.Removed, manager().remove(id))
+    }
+
+    @Test fun otherAccountsAndUnsafeFoldersAreNeverTouched() {
+        publisher().publish(photos)
+        val id = jobs.keys.single()
+        cloud.log.clear()
+        val other = settings.copy(username = "other")
+        assertEquals(ShareManager.Overview(emptyList(), 1), manager(settings = other).overview())
+        assertEquals(ShareManager.Result.Failed(ShareFailure.SETUP), manager(settings = other).remove(id))
+        val overlapping = settings.copy(sourceDirectory = "/Test/Shares", testDestination = "/Else")
+        assertEquals(ShareManager.Result.Failed(ShareFailure.SETUP), manager(settings = overlapping).remove(id))
+        jobs[id] = ShareRecord.decode(jobs.getValue(id)).copy(folder = "../Photos").encode()
+        assertTrue(manager().remove(id) is ShareManager.Result.Failed)
+        assertTrue(cloud.log.none { it == "DELETE" })
+    }
+
+    @Test fun seededFaultsDuringRemovalCanAlwaysBeRetried() {
+        for (seed in 0 until 300L) {
+            jobs.clear()
+            val random = Random(seed)
+            val cloud = FakeNextcloud(names)
+            val before = cloud.sources.toMap()
+            val faults = FakeNextcloud.Fault.values()
+            cloud.fault = { if (random.nextInt(6) == 0) faults[random.nextInt(faults.size)] else FakeNextcloud.Fault.NONE }
+            repeat(3) { publisher(cloud).publish(photos(cloud)) }
+            repeat(3) { manager(cloud).overview().items.forEach { manager(cloud).remove(it.id) } }
+            cloud.fault = { FakeNextcloud.Fault.NONE }
+            manager(cloud).overview().items.forEach {
+                assertEquals("seed $seed", ShareManager.Result.Removed, manager(cloud).remove(it.id))
+            }
+            assertEquals("seed $seed", before, cloud.sources)
+            assertTrue("seed $seed", cloud.links.isEmpty() && cloud.copies.isEmpty() && jobs.isEmpty())
+            assertEquals("seed $seed", setOf("/Test/Shares", "/Test/Photos"), cloud.folders)
+        }
+    }
+
     @Test fun missingOrEditedPhotosChangeNothingUntilSynced() {
         val path = "/Test/Photos/a b.jpg"
         val original = cloud.sources.remove(path)!!
@@ -215,6 +325,7 @@ class LinkPublisherTest {
         assertTrue(publisher().publish(photos) is Outcome.Shared)
         assertNotEquals(first, cloud.links.single().getString("path"))
         assertEquals("unrelated", cloud.copies["$first/unrelated.jpg"])
+        assertEquals("abandoned folder stays listed", 2, manager().overview().items.size)
     }
 
     @Test fun writableOrProtectedLinksAreNotOffered() {

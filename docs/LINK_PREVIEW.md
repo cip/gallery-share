@@ -15,8 +15,9 @@ Available only in the local preview build. See [ADR 0003](adr/0003-test-folder-l
 3. Turn off the sender's phone or its network. Open the link on another device on a different network without signing in. Save one photo and download the full set.
 4. Repeat with a photo missing from the test folder. No folder or link should appear. Add it, then tap **Create link** again.
 5. Confirm the test photos in the first folder are unchanged.
+6. Open **My links**, remove the link and reopen it in the browser. It should no longer work. Confirm that only its copies disappeared from the share folder.
 
-Links stay active until removed or expired by the server. Remove test shares and copies in Nextcloud. The app cannot remove them yet.
+Links stay active until removed or expired by the server.
 
 Record the commit, app version, server version and outcome of each step. Leave out links, paths, photos and credentials.
 

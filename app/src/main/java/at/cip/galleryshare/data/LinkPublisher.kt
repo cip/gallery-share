@@ -6,17 +6,10 @@ import at.cip.galleryshare.domain.SharingReducer
 import at.cip.galleryshare.domain.SharingState
 import at.cip.galleryshare.domain.Stage
 import okhttp3.OkHttpClient
-import org.json.JSONObject
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-/** Durable record written before each remote change that cannot be safely repeated from memory. */
-interface LinkJournal {
-    fun read(id: String): String?
-    fun write(id: String, value: String)
-}
 
 /**
  * Turns one selection into one link. Every retry first reads the server state. After a link may have
@@ -34,14 +27,6 @@ class LinkPublisher(
         data class Shared(val link: PublicLink, val count: Int) : Outcome
         data class Unresolved(val missing: List<String>, val different: List<String>) : Outcome
         data class Failed(val reason: ShareFailure) : Outcome
-    }
-
-    private data class Job(val folder: String, val linkAttempted: Boolean = false) {
-        fun encode() = JSONObject().put("folder", folder).put("linkAttempted", linkAttempted).toString()
-
-        companion object {
-            fun decode(value: String) = JSONObject(value).let { Job(it.getString("folder"), it.getBoolean("linkAttempted")) }
-        }
     }
 
     @Volatile private var cancelled = false
@@ -77,7 +62,7 @@ class LinkPublisher(
 
         val expected = photos.associate { TestFolders.nfc(it.name) to it.size }
         val id = jobId(photos)
-        var job = journal.read(id)?.let(Job::decode)
+        var job = journal.read(id)?.let(ShareRecord::decode)
         if (job?.linkAttempted == true && cloud.list(job.folder) == expected) {
             cloud.findLink(job.folder)?.let {
                 cloud.requirePublic(it)
@@ -106,7 +91,10 @@ class LinkPublisher(
         val reusable = job != null && if (job.linkAttempted) present == expected
             else present.orEmpty().all { (name, size) -> expected[name] == size }
         if (!reusable) {
-            job = Job(newFolder())
+            // Keep an abandoned folder in the list, because its link may still be active.
+            if (job != null && (present != null || job.linkAttempted)) journal.write("old ${job.folder}", job.encode())
+            job = ShareRecord(newFolder(), false, expected, System.currentTimeMillis(),
+                settings.server, settings.username, settings.testDestination)
             journal.write(id, job.encode())
             present = null
         }
@@ -126,6 +114,7 @@ class LinkPublisher(
             cloud.createLink(folder)
             cloud.findLink(folder) ?: throw ShareStopped(ShareFailure.LINK_DENIED)
         }
+        journal.write(id, job.copy(linkAttempted = true, url = link.url).encode())
         cloud.requirePublic(link)
         advance(Event.Published(link.url))
         return Outcome.Shared(link, photos.size)
@@ -139,7 +128,8 @@ class LinkPublisher(
 
     companion object {
         const val MAX_PHOTOS = 100
-        private val LOCK = Any()
+        /** Publishing and removal must not overlap. */
+        internal val LOCK = Any()
 
         /** Recipients see this name, so it stays readable. The random part prevents collisions. */
         private fun randomFolder(): String {

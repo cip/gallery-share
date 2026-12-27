@@ -113,6 +113,10 @@ class ShareActivity : Activity() {
             if (preview) addView(check)
             addView(compare)
             addView(settingsButton)
+            addView(Button(this@ShareActivity).apply {
+                setText(R.string.my_links)
+                setOnClickListener { startActivity(Intent(this@ShareActivity, SharesActivity::class.java)) }
+            })
             addView(report)
         }
         layout.addView(Button(this).apply {

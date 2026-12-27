@@ -19,4 +19,11 @@ class SettingsLaunchTest {
             scenario.onActivity { assertNotNull(it.window.decorView) }
         }
     }
+
+    @Test fun linkOverviewOpensWithoutNetwork() {
+        val intent = Intent(InstrumentationRegistry.getInstrumentation().targetContext, SharesActivity::class.java)
+        ActivityScenario.launch<SharesActivity>(intent).use { scenario ->
+            scenario.onActivity { assertNotNull(it.window.decorView) }
+        }
+    }
 }

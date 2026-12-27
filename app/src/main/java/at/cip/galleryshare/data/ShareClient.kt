@@ -80,7 +80,8 @@ data class PublicLink(val url: String, val expires: String?)
 
 /**
  * The only component that writes to Nextcloud. It can create a folder, COPY a verified source version
- * into it without overwriting, and create a read-only link. It has no upload, MOVE or DELETE.
+ * into it without overwriting, and create a read-only link. DELETE is limited to such links and
+ * folders, never the share folder itself or a photo folder. It has no upload or MOVE.
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     // Setup checks also run without test folders. Every write goes through this policy.
@@ -150,11 +151,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     /** Returns an existing read-only link. A link with other permissions or a password is never offered. */
     fun findLink(folder: String): PublicLink? {
         val path = folders.shareFolder(folder)
-        val url = ocs().addQueryParameter("path", path).build()
-        val json = send(authorized(url).header("OCS-APIRequest", "true").get().build(), ::ocsResult)
-        val shares = json.getJSONArray("data")
-        val links = (0 until shares.length()).map(shares::getJSONObject).filter { it.getInt("share_type") == 3 }
-        val link = links.minByOrNull { it.getString("id").toLong() } ?: return null
+        val link = links(folder).minByOrNull { it.getString("id").toLong() } ?: return null
         val permissions = link.getInt("permissions")
         val address = link.getString("url")
         // Servers may add the reshare bit (16) to a read-only link.
@@ -164,6 +161,47 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         ) throw ShareStopped(ShareFailure.NOT_PUBLIC)
         return PublicLink(address, if (link.isNull("expiration")) null else link.getString("expiration").take(10))
     }
+
+    /** Public links of one app folder, or of the whole account. */
+    private fun links(folder: String?): List<JSONObject> {
+        val url = ocs().apply { if (folder != null) addQueryParameter("path", folders.shareFolder(folder)) }.build()
+        val json = send(authorized(url).header("OCS-APIRequest", "true").get().build(), ::ocsResult)
+        val shares = json.getJSONArray("data")
+        return (0 until shares.length()).map(shares::getJSONObject).filter { it.getInt("share_type") == 3 }
+    }
+
+    /** Revokes every public link of an app folder and confirms that none is left. */
+    fun removeLinks(folder: String) {
+        val path = folders.shareFolder(folder)
+        for (link in links(folder)) {
+            if (link.getString("path") != path) throw ShareStopped(ShareFailure.NETWORK)
+            revoke(link)
+        }
+        if (links(folder).isNotEmpty()) throw ShareStopped(ShareFailure.INCOMPLETE)
+    }
+
+    /**
+     * Links follow a folder that was moved or renamed in Nextcloud. They are recognized by the random
+     * folder name or by the recorded address.
+     */
+    private fun movedLinks(folder: String, url: String?) = links(null).filter {
+        it.getString("path").substringAfterLast('/') == folder || url != null && it.getString("url") == url
+    }
+
+    fun hasMovedLink(folder: String, url: String?) = movedLinks(folder, url).isNotEmpty()
+
+    fun removeMovedLinks(folder: String, url: String?) {
+        movedLinks(folder, url).forEach(::revoke)
+        if (hasMovedLink(folder, url)) throw ShareStopped(ShareFailure.INCOMPLETE)
+    }
+
+    private fun revoke(link: JSONObject) {
+        val id = link.getString("id")
+        if (!id.matches(Regex("\\d+"))) throw ShareStopped(ShareFailure.NETWORK)
+        send(authorized(ocs().addPathSegment(id).build()).header("OCS-APIRequest", "true").delete().build(), ::ocsResult)
+    }
+
+    fun deleteFolder(folder: String) = send(dav(folders.shareFolder(folder)).delete().build()) { expect(it, 204) }
 
     fun createLink(folder: String) {
         val form = FormBody.Builder().add("path", folders.shareFolder(folder)).add("shareType", "3")
