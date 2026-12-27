@@ -29,7 +29,6 @@ class SettingsInputTest {
         assertEquals(Kind.FOLDERS_MISSING, kind(valid.copy(sourceDirectory = "", shareDirectory = "")))
         assertEquals(Kind.FOLDERS_MISSING, kind(valid.copy(sourceDirectory = "")))
         assertEquals(Kind.SHARE_FOLDER_MISSING, kind(valid.copy(shareDirectory = "")))
-        assertNull(SettingsInput.problem(valid.copy(shareDirectory = ""), sharing = false))
         assertEquals(SettingsInput.Problem(Kind.FOLDER_INVALID, "/a/../b"),
             SettingsInput.problem(valid.copy(sourceDirectory = "/a/../b")))
         assertEquals(SettingsInput.Problem(Kind.OVERLAP, "/fotos", "/Fotos/2026/2026-12"),

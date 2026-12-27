@@ -33,8 +33,8 @@ object SettingsInput {
         userId = settings.username.trim()
     )
 
-    /** Expects normalized settings. Null means they can be saved. Only [sharing] needs a share folder. */
-    fun problem(settings: NextcloudSettings, sharing: Boolean = true): Problem? {
+    /** Expects normalized settings. Null means they can be saved. */
+    fun problem(settings: NextcloudSettings): Problem? {
         if (settings.server.isEmpty()) return Problem(Kind.SERVER_MISSING)
         if (settings.server.startsWith("http://")) return Problem(Kind.SERVER_INSECURE)
         val uri = runCatching { URI(settings.server) }.getOrNull()
@@ -49,7 +49,7 @@ object SettingsInput {
             !SecureConnectionStore.isValidSourceDirectory(it) || it.any { char -> char.code < 32 }
         }?.let { return Problem(Kind.FOLDER_INVALID, it) }
         if (sources.isEmpty()) return Problem(Kind.FOLDERS_MISSING)
-        if (destination.isEmpty()) return if (sharing) Problem(Kind.SHARE_FOLDER_MISSING) else null
+        if (destination.isEmpty()) return Problem(Kind.SHARE_FOLDER_MISSING)
         return sources.firstOrNull { overlaps(it, destination) }?.let { Problem(Kind.OVERLAP, destination, it) }
     }
 

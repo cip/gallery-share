@@ -1,6 +1,6 @@
 # Link sharing preview
 
-Available only in the local preview build. See [ADR 0003](adr/0003-test-folder-link-sharing.md) for the safety rules.
+See [ADR 0003](adr/0003-test-folder-link-sharing.md) for the safety rules.
 
 ## Set up once
 

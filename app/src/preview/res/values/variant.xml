@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name" translatable="false">Gallery Share (old)</string>
+    <color name="icon_background">#78909C</color>
+    <string name="transfer_title" translatable="false">Move to the new Gallery Share?</string>
+    <string name="transfer_confirm" translatable="false">Your Nextcloud connection, including the app password, your folders and My links are copied to the new Gallery Share app on this phone. Nothing is removed here.</string>
+    <string name="transfer_allow" translatable="false">Copy</string>
+</resources>

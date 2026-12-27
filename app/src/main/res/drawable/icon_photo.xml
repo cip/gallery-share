@@ -1,0 +1,18 @@
+<!-- Adaptive icon content stays inside the central 72 dp circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M36,36h36a5,5 0 0 1 5,5v25a5,5 0 0 1 -5,5h-36a5,5 0 0 1 -5,-5v-25a5,5 0 0 1 5,-5z"
+        android:fillColor="#FFFFFF" />
+    <path android:pathData="M37,39.5h34a2.5,2.5 0 0 1 2.5,2.5v23a2.5,2.5 0 0 1 -2.5,2.5h-34a2.5,2.5 0 0 1 -2.5,-2.5v-23a2.5,2.5 0 0 1 2.5,-2.5z"
+        android:fillColor="#90CAF9" />
+    <path android:pathData="M60.4,47a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0z"
+        android:fillColor="#FFD54F" />
+    <path android:pathData="M34.5,64.5l11,-13.5l8,9l5,-5l15,12.5h-36.5a2.5,2.5 0 0 1 -2.5,-2.5z"
+        android:fillColor="#2E7D32" />
+    <path android:pathData="M59,69a11,11 0 1,0 22,0a11,11 0 1,0 -22,0z"
+        android:fillColor="#FFFFFF" />
+    <path android:pathData="M68,65.4h-1.6a3.6,3.6 0 0 0 0,7.2h1.6M72,65.4h1.6a3.6,3.6 0 0 1 0,7.2h-1.6M67.4,69h5.2"
+        android:strokeColor="#263238" android:strokeWidth="2.3"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name" translatable="false">Gallery Share Test</string>
+    <color name="icon_background">#546E7A</color>
+</resources>

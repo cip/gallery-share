@@ -11,7 +11,7 @@ Sharing started with disposable test folders only. The maintainer then confirmed
 
 ## Decision
 
-Only the local preview offers link sharing. It requires at least one photo folder and a share folder outside all of them. If the share folder is missing, the app creates it and any missing parent after the user agrees.
+Link sharing requires at least one photo folder and a share folder outside all of them. If the share folder is missing, the app creates it and any missing parent after the user agrees.
 
 Photos are found at any depth below the photo folders, so new month folders need no settings change. One WebDAV `SEARCH` per folder and 25 names returns path, size and ETag. A name and size found at more than one path stops the share and lists the paths, as [ADR 0001](0001-photo-identity.md) requires. A full result page also stops. If the server does not support `SEARCH`, only files directly in the entered folders are found, and the app says so.
 

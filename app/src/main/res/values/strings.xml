@@ -1,6 +1,5 @@
 <!-- Only the Readme is translated so far. Remove the exception with the full German translation. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <string name="check_explainer">Check which photos match files in Nextcloud. Nothing will be uploaded or shared.</string>
     <string name="check_photos">Check selected photos</string>
     <string name="show_details">Details and settings</string>
     <string name="hide_details">Hide details</string>
@@ -28,10 +27,9 @@
     <string name="enter_password">Enter an app password for this server and account.</string>
     <string name="confirm_forget">Remove the saved connection, password, folders and share records from this app? Links and copies in Nextcloud stay available.</string>
     <string name="forget">Forget configuration</string>
-    <string name="app_name">Gallery Share</string>
+    <string name="app_name" translatable="false">Gallery Share</string>
     <string name="intro">Select photos in your gallery, then share them through Gallery Share.</string>
     <string name="selected_count">%1$d selected photo(s)</string>
-    <string name="prototype">Preview: checks photos only.</string>
     <string name="reselect">Could not read %1$d photo(s). Select them again in your gallery.</string>
     <string name="unsupported">No supported image selection was received.</string>
     <string name="share_setup">The app puts copies there for each link. It only reads your photo folders and never changes them.</string>
@@ -51,7 +49,7 @@
     <string name="link_missing">Not in your Nextcloud photo folders yet: %1$s. Run your usual sync, then tap Create link again.</string>
     <string name="link_different">Same name but different file size in Nextcloud: %1$s. The upload may be incomplete, or the photo was edited. Run your usual sync, then try again.</string>
     <string name="link_unnamed">A photo has no usable filename. Select it again in your gallery.</string>
-    <string name="link_limit">Too many photos for this preview. Select up to 100.</string>
+    <string name="link_limit">Too many photos for one link. Select up to 100.</string>
     <string name="link_destination_missing">The share folder does not exist in Nextcloud. Tap Check connection under Nextcloud settings to create it.</string>
     <string name="link_no_space">Not enough free space in Nextcloud for the copies.</string>
     <string name="link_source_changed">A photo changed in Nextcloud while copying. Try again.</string>
@@ -100,6 +98,9 @@
     <string name="setup_needed_links">Set up Nextcloud first.</string>
     <string name="failure_source_folder">A photo is in a Nextcloud folder whose name contains a percent sign or backslash. Rename that folder, then try again.</string>
     <string name="failure_too_many_matches">Nextcloud has too many files with the same names as these photos. Enter a more specific photo folder in Nextcloud settings.</string>
+    <string name="take_over">Take over settings and links from the old app</string>
+    <string name="taken_over">Settings and links taken over.</string>
+    <string name="take_over_failed">Nothing was taken over. Update the old app to its latest version and allow copying there.</string>
     <string name="technical_detail">Technical cause: %1$s</string>
     <string name="subfolders_included">Photos in subfolders are found too.</string>
     <string name="subfolders_unavailable">This server does not allow searching subfolders. Only photos directly in the entered folders are found, so enter the exact folder.</string>

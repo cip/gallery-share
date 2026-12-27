@@ -10,6 +10,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SettingsInput
@@ -51,6 +52,16 @@ class SettingsActivity : Activity() {
             setText(R.string.my_links)
             setOnClickListener { startActivity(Intent(this@SettingsActivity, SharesActivity::class.java)) }
         })
+        if (saved == null && packageName == AppIdentity.RELEASE.packageName && AppIdentity.PREVIEW.isInstalled(this)) {
+            layout.addView(Button(this).apply {
+                setText(R.string.take_over)
+                setOnClickListener {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent().setClassName(AppIdentity.PREVIEW.packageName,
+                        AppIdentity.TRANSFER_ACTIVITY), TRANSFER)
+                }
+            })
+        }
         val server = EditText(this).apply {
             hint = "https://cloud.example.org"
             setText(saved?.server.orEmpty())
@@ -74,12 +85,10 @@ class SettingsActivity : Activity() {
             setText(saved?.sourceDirectory.orEmpty())
         }
         val save = Button(this).apply { text = "Save configuration" }
-        val preview = packageName.endsWith(".debug.pr14")
-        val defaultFolder = if (preview) ShareFolders.DEFAULT else ""
         val shareDirectory = EditText(this).apply {
             setHint(R.string.share_folder)
             setSingleLine()
-            setText(saved?.shareDirectory.orEmpty().ifEmpty { defaultFolder })
+            setText(saved?.shareDirectory.orEmpty().ifEmpty { ShareFolders.DEFAULT })
         }
         val forget = Button(this).apply { text = "Forget configuration" }
         val status = TextView(this).apply {
@@ -87,17 +96,15 @@ class SettingsActivity : Activity() {
         }
         val check = Button(this).apply { text = "Check connection" }
         listOf(server, user, password, source).forEach(layout::addView)
-        if (preview) {
-            layout.addView(TextView(this).apply { setText(R.string.share_setup) })
-            layout.addView(shareDirectory)
-        }
+        layout.addView(TextView(this).apply { setText(R.string.share_setup) })
+        layout.addView(shareDirectory)
         listOf(save, check, status, forget).forEach(layout::addView)
         setContentView(ScrollView(this).apply { addView(layout) })
 
         fun currentSettings(): NextcloudSettings? {
             val entered = SettingsInput.normalize(NextcloudSettings(server.text.toString(), user.text.toString(), "",
                 source.text.toString(), shareDirectory.text.toString()))
-            SettingsInput.problem(entered, preview)?.let {
+            SettingsInput.problem(entered)?.let {
                 status.text = describe(it)
                 return null
             }
@@ -133,7 +140,6 @@ class SettingsActivity : Activity() {
                 val destination = (result as? SetupCheck.Result.Ready)?.destination
                 val missing = (result as? SetupCheck.Result.MissingFolders)?.paths.orEmpty()
                 val (question, button) = when {
-                    !preview -> return@background
                     folder in missing -> getString(R.string.confirm_create_folder, folder) to R.string.create_folder
                     destination == Destination.Unmarked -> getString(R.string.confirm_use_folder, folder) to R.string.use_folder
                     destination is Destination.Foreign -> getString(R.string.confirm_foreign_folder, folder,
@@ -185,7 +191,7 @@ class SettingsActivity : Activity() {
                     password.text.clear()
                     password.setHint(R.string.password)
                     source.text.clear()
-                    shareDirectory.setText(defaultFolder)
+                    shareDirectory.setText(ShareFolders.DEFAULT)
                     status.text = "Configuration forgotten."
                 }.show()
         }
@@ -217,6 +223,21 @@ class SettingsActivity : Activity() {
         is SetupCheck.Result.MissingFolders ->
             getString(R.string.connection_missing, result.paths.joinToString("\n"))
         is SetupCheck.Result.Failed -> withDetail(result.reason.text(), result.detail)
+    }
+
+    @Deprecated("Sufficient for one platform activity result")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(request, result, data)
+        if (request != TRANSFER) return
+        val value = data?.getStringExtra(AppIdentity.TRANSFER_DATA).takeIf { result == RESULT_OK }
+        val done = value != null && runCatching { SecureConnectionStore(this).import(value) }.getOrDefault(false)
+        Toast.makeText(this, if (done) R.string.taken_over else R.string.take_over_failed, Toast.LENGTH_LONG).show()
+        if (done) recreate()
+    }
+
+    private companion object {
+        const val TRANSFER = 1
     }
 
     override fun onDestroy() {
