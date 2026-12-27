@@ -39,7 +39,6 @@ Ship the smallest real solution, not a new gallery platform.
 - Real-device tests across supported Android versions, gallery providers, and Nextcloud configurations.
 - Crash/telemetry decisions (privacy-first, opt-in if needed), compatibility matrix, troubleshooting.
 - Versioned releases, signed reproducible release workflow, release notes, support/feedback path.
-- Choose and add an OSI-approved license before public reuse/distribution.
 - Play Store compliance and publication checks; consider F-Droid packaging.
 
 **Exit:** Public release candidate that is useful beyond its author.

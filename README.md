@@ -91,4 +91,4 @@ See [AGENTS.md](AGENTS.md) for implementation rules and the [architecture decisi
 
 ## License
 
-A license has not been chosen yet. Before public distribution or accepting external contributions, choose and add an OSI-approved license (for example Apache-2.0). Do not assume the repository is already licensed for reuse.
+Licensed under the [Apache License 2.0](LICENSE).
