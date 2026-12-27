@@ -21,7 +21,7 @@ class ChecksumProbe(private val client: OkHttpClient = defaultClient) {
         if (SecureConnectionStore.sourceDirectories(settings.sourceDirectory).none {
                 PhotoReadOnlyMatcher.candidate(it, name) == path
             }) return Observation.FAILED
-        val target = davTarget(settings.server, settings.username, settings.appPassword, path)
+        val target = davTarget(settings.server, settings.username, settings.appPassword, path, settings.userId)
             ?: return Observation.FAILED
         return try {
             val request = Request.Builder().url(target.first)

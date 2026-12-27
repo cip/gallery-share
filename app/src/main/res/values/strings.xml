@@ -60,4 +60,11 @@
     <string name="link_not_public">The link does not open without signing in, so it is not offered. Check its settings in Nextcloud.</string>
     <string name="link_network">Nextcloud did not respond as expected. Tap Create link again to continue safely.</string>
     <string name="link_cancelled">Stopped. Copies may remain in your share folder. Tap Create link to continue.</string>
+    <string name="username">Nextcloud username or email</string>
+    <string name="source_folders">Photo folders, one per line (optional for the link sharing test)</string>
+    <string name="connection_checking">Checking…</string>
+    <string name="connection_ok">Connected.</string>
+    <string name="connection_folders">Connected. Both test folders found.</string>
+    <string name="connection_missing">Connected, but not found: %1$s. Check the spelling and capital letters.</string>
+    <string name="connection_failed">Nextcloud did not respond as expected. Check the address and your connection.</string>
 </resources>

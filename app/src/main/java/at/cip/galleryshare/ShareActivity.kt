@@ -20,6 +20,7 @@ import at.cip.galleryshare.data.ChecksumProbe
 import at.cip.galleryshare.data.ContentComparison
 import at.cip.galleryshare.data.ContentComparison.Result
 import at.cip.galleryshare.data.LinkPublisher
+import at.cip.galleryshare.data.NextcloudAccount
 import at.cip.galleryshare.data.PhotoReadOnlyMatcher
 import at.cip.galleryshare.data.RemotePhotoMetadata
 import at.cip.galleryshare.data.ShareFailure
@@ -165,7 +166,10 @@ class ShareActivity : Activity() {
             result.text = "Checking images…"
             report.text = ""
             worker.execute {
-                val settings = SecureConnectionStore(this).load()
+                val settings = SecureConnectionStore(this).load()?.let { saved ->
+                    // Without an answer the checks below still report the connection problem per photo.
+                    runCatching { NextcloudAccount.resolve(saved) }.getOrDefault(saved)
+                }
                 val session = if (download && settings != null) ContentComparison(settings) else null
                 comparison = session
                 var matching = 0
@@ -220,7 +224,7 @@ class ShareActivity : Activity() {
                         val responses = candidates.map { path ->
                             if (stopped) return@mapIndexed ""
                             if (Thread.currentThread().isInterrupted) return@mapIndexed ""
-                            path to client.probe(settings.server, settings.username, settings.appPassword, path)
+                            path to client.probe(settings.server, settings.username, settings.appPassword, path, settings.userId)
                         }
                         val hits = responses.mapNotNull { (path, response) ->
                             (response as? RemotePhotoMetadata.Result.Present)?.let {

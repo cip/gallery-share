@@ -23,7 +23,7 @@ class TestFolders(settings: NextcloudSettings) {
 
     init {
         val sources = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
-        require(sources.isNotEmpty())
+        require(sources.isNotEmpty() || settings.sourceDirectory.isBlank())
         val all = sources + source + destination
         require(all.all { SecureConnectionStore.isValidSourceDirectory(it) && it == nfc(it) })
         // Some storage backends ignore case, so reject overlaps that differ only by case.
@@ -63,6 +63,7 @@ data class PublicLink(val url: String, val expires: String?)
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     private val folders = TestFolders(settings)
+    private val userId by lazy { send(NextcloudAccount.request(settings), NextcloudAccount::parse) }
     @Volatile private var active: Call? = null
     @Volatile var cancelled = false
         private set
@@ -99,6 +100,10 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     fun requireDestination() {
         propfind(folders.destination, 0) ?: throw ShareStopped(ShareFailure.DESTINATION_MISSING)
     }
+
+    /** Read-only setup check. Returns configured folders that do not exist for this account. */
+    fun missingFolders(): List<String> =
+        listOf(folders.source, folders.destination).filter { propfind(it, 0) == null }
 
     /** Names and sizes in an app folder, or null if it does not exist. Subfolders have size -1. */
     fun list(folder: String): Map<String, Long>? = propfind(folders.shareFolder(folder), 1)
@@ -193,7 +198,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     }
 
     private fun address(path: String): Pair<HttpUrl, String> {
-        val target = davTarget(settings.server, settings.username, settings.appPassword, path)
+        val target = davTarget(settings.server, settings.username, settings.appPassword, path, userId)
             ?: throw ShareStopped(ShareFailure.SETUP)
         return target.first.toHttpUrl() to target.second
     }

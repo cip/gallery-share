@@ -9,9 +9,12 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import at.cip.galleryshare.data.NextcloudReadOnly
+import at.cip.galleryshare.data.NextcloudAccount
 import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
+import at.cip.galleryshare.data.ShareClient
+import at.cip.galleryshare.data.ShareFailure
+import at.cip.galleryshare.data.ShareStopped
 import java.util.concurrent.Executors
 
 /** Connection settings are encrypted by SecureConnectionStore. */
@@ -47,7 +50,7 @@ class SettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         val user = EditText(this).apply {
-            hint = "Nextcloud username"
+            setHint(R.string.username)
             setText(saved?.username.orEmpty())
             inputType = InputType.TYPE_CLASS_TEXT
         }
@@ -57,7 +60,7 @@ class SettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val source = EditText(this).apply {
-            hint = "Source directories, one per line (e.g. /Backup/Camera)"
+            setHint(R.string.source_folders)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             setSingleLine(false)
             minLines = 2
@@ -132,25 +135,42 @@ class SettingsActivity : Activity() {
                 }.show()
         }
         check.setOnClickListener {
-            val (base, account, secret) = currentSettings() ?: return@setOnClickListener
-            status.text = "Checking…"
+            val settings = currentSettings() ?: return@setOnClickListener
+            status.setText(R.string.connection_checking)
             check.isEnabled = false
             worker.execute {
-                val result = NextcloudReadOnly().checkConnection(base, account, secret)
+                val message = checkSetup(settings)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    status.text = when (result) {
-                        NextcloudReadOnly.Result.Found -> "Connected. Read-only endpoint is available."
-                        NextcloudReadOnly.Result.Missing -> "Nextcloud files endpoint not found. Check server address."
-                        NextcloudReadOnly.Result.Unauthorized -> "Access denied. Check username and app password."
-                        NextcloudReadOnly.Result.InvalidConfiguration -> "Enter an HTTPS server URL, username and app password."
-                        NextcloudReadOnly.Result.NetworkError -> "Connection failed. Check network and TLS certificate."
-                        is NextcloudReadOnly.Result.RemoteError -> "Server returned HTTP ${result.status}."
-                    }
+                    status.text = message
                     check.isEnabled = true
                 }
             }
         }
+    }
+
+    /** Read-only: signs in and looks for the configured test folders. */
+    private fun checkSetup(settings: NextcloudSettings): String = try {
+        val folders = settings.testSource.isNotEmpty() || settings.testDestination.isNotEmpty()
+        val missing = if (folders) ShareClient(settings).missingFolders() else {
+            NextcloudAccount.resolve(settings)
+            emptyList()
+        }
+        when {
+            missing.isNotEmpty() -> getString(R.string.connection_missing, missing.joinToString())
+            folders -> getString(R.string.connection_folders)
+            else -> getString(R.string.connection_ok)
+        }
+    } catch (stopped: ShareStopped) {
+        getString(when (stopped.reason) {
+            ShareFailure.DENIED -> R.string.content_denied
+            ShareFailure.SETUP -> R.string.save_failed
+            else -> R.string.connection_failed
+        })
+    } catch (_: IllegalArgumentException) {
+        getString(R.string.save_failed)
+    } catch (_: Exception) {
+        getString(R.string.connection_failed)
     }
 
     override fun onDestroy() {

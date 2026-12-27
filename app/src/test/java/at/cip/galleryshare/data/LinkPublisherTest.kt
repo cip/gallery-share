@@ -56,6 +56,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
             return Triple(publicStatus, "page", null)
         }
         assertNotNull(request.header("Authorization"))
+        if (url == "/nc/ocs/v2.php/cloud/user") return Triple(200, """{"ocs":{"data":{"id":"user"}}}""", null)
         if (url.startsWith("/nc/ocs/")) return Triple(200, ocs(request), null)
         val path = path(url)
         return when (request.method) {
@@ -118,7 +119,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
 }
 
 class LinkPublisherTest {
-    private val settings = NextcloudSettings("https://example.org/nc", "user", "secret", "/Camera", "/Test/Photos", "/Test/Shares")
+    private val settings = NextcloudSettings("https://example.org/nc", "person@example.org", "secret", "/Camera", "/Test/Photos", "/Test/Shares")
     private val names = listOf("a b.jpg", "party+1.jpg", "Ömä #2.jpg")
     private val cloud = FakeNextcloud(names)
     private val jobs = mutableMapOf<String, String>()
@@ -145,8 +146,19 @@ class LinkPublisherTest {
         assertEquals("https://example.org/nc/s/token1", first.link.url)
         cloud.log.clear()
         assertEquals(first, publisher().publish(photos.reversed()))
-        assertEquals(listOf("PROPFIND", "GET", "GET"), cloud.log)
+        assertEquals(listOf("GET", "PROPFIND", "GET", "GET"), cloud.log)
         assertEquals(1, cloud.links.size)
+    }
+
+    @Test fun everydayFoldersAreOptionalAndSetupCheckNamesMissingFolders() {
+        val client = OkHttpClient.Builder().addInterceptor(cloud).build()
+        val minimal = settings.copy(sourceDirectory = "")
+        assertEquals(listOf("/Test/Photos"), ShareClient(minimal, client).missingFolders())
+        cloud.folders.add("/Test/Photos")
+        assertTrue(ShareClient(minimal, client).missingFolders().isEmpty())
+        assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
+        assertThrows(IllegalArgumentException::class.java) { TestFolders(settings.copy(sourceDirectory = "bad")) }
+        assertTrue(publisher(settings = minimal).publish(photos) is Outcome.Shared)
     }
 
     @Test fun missingOrEditedPhotosChangeNothingUntilSynced() {

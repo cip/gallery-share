@@ -16,6 +16,6 @@ class PreviewUpgradeTest {
         assumeTrue(context.packageName == "at.cip.galleryshare.debug.pr14")
         val settings = SecureConnectionStore(context).load()
         assertTrue(settings != null && settings.server.isNotBlank() && settings.username.isNotBlank() &&
-            settings.appPassword.isNotBlank() && settings.sourceDirectory.isNotBlank())
+            settings.appPassword.isNotBlank() && (settings.sourceDirectory + settings.testSource).isNotBlank())
     }
 }

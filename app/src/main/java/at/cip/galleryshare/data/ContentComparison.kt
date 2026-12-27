@@ -34,7 +34,7 @@ class ContentComparison(
         for (root in roots) {
             if (cancelled) return Result.CANCELLED
             val path = PhotoReadOnlyMatcher.candidate(root, name) ?: return Result.FAILED
-            when (val response = metadata.probe(settings.server, settings.username, settings.appPassword, path)) {
+            when (val response = metadata.probe(settings.server, settings.username, settings.appPassword, path, settings.userId)) {
                 RemotePhotoMetadata.Result.Missing -> continue
                 RemotePhotoMetadata.Result.Unauthorized -> return Result.DENIED
                 is RemotePhotoMetadata.Result.Present -> {
@@ -67,7 +67,7 @@ class ContentComparison(
     }
 
     private fun readCandidate(path: String, size: Long, digest: String): Result {
-        val target = davTarget(settings.server, settings.username, settings.appPassword, path)
+        val target = davTarget(settings.server, settings.username, settings.appPassword, path, settings.userId)
             ?: return Result.FAILED
         return try {
             val request = Request.Builder().url(target.first).get()

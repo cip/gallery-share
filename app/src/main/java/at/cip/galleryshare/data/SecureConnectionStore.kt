@@ -17,7 +17,9 @@ data class NextcloudSettings(
     val appPassword: String,
     val sourceDirectory: String,
     val testSource: String = "",
-    val testDestination: String = ""
+    val testDestination: String = "",
+    /** Resolved from the server at runtime, never stored. */
+    val userId: String = username
 )
 
 /**
@@ -49,8 +51,8 @@ class SecureConnectionStore(context: Context) {
     fun save(settings: NextcloudSettings) {
         require(settings.server.startsWith("https://"))
         require(settings.username.isNotBlank() && settings.appPassword.isNotBlank())
-        require(sourceDirectories(settings.sourceDirectory).isNotEmpty())
         if (settings.testSource.isNotEmpty() || settings.testDestination.isNotEmpty()) TestFolders(settings)
+        else require(sourceDirectories(settings.sourceDirectory).isNotEmpty())
         val json = org.json.JSONObject().apply {
             put("server", settings.server.trim().trimEnd('/'))
             put("username", settings.username.trim())
