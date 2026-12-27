@@ -28,7 +28,7 @@ class LinkPublisher(
     private val http: OkHttpClient? = null,
     private val newFolder: () -> String = ::randomFolder
 ) {
-    data class Photo(val name: String, val size: Long, val sha256: String)
+    data class Photo(val name: String, val size: Long)
 
     sealed interface Outcome {
         data class Shared(val link: PublicLink, val count: Int) : Outcome
@@ -54,7 +54,7 @@ class LinkPublisher(
 
     fun publish(selection: List<Photo>, progress: (SharingState) -> Unit = {}): Outcome = synchronized(LOCK) {
         try {
-            run(selection.distinct(), progress)
+            run(selection, progress)
         } catch (error: Exception) {
             Outcome.Failed(if (cancelled) ShareFailure.CANCELLED else shareFailure(error))
         }
@@ -62,7 +62,10 @@ class LinkPublisher(
 
     private fun run(photos: List<Photo>, progress: (SharingState) -> Unit): Outcome {
         if (photos.isEmpty()) throw ShareStopped(ShareFailure.EMPTY)
-        if (photos.size > MAX_PHOTOS || photos.sumOf { it.size } > MAX_BYTES) throw ShareStopped(ShareFailure.LIMIT)
+        if (photos.size > MAX_PHOTOS) throw ShareStopped(ShareFailure.LIMIT)
+        // One folder cannot hold two files with the same name, so at most one of them can be found.
+        val duplicates = photos.groupBy { TestFolders.nfc(it.name) }.filterValues { it.size > 1 }.keys
+        if (duplicates.isNotEmpty()) return Outcome.Unresolved(emptyList(), duplicates.toList())
         val cloud = try {
             TestFolders(settings)
             if (http == null) ShareClient(settings) else ShareClient(settings, http)
@@ -82,7 +85,7 @@ class LinkPublisher(
             }
         }
 
-        var state = SharingState(photos.map(Photo::sha256Name).toSet())
+        var state = SharingState(photos.map(Photo::key).toSet())
         fun advance(event: Event) {
             state = SharingReducer.step(state, event)
             progress(state)
@@ -90,9 +93,9 @@ class LinkPublisher(
         advance(Event.Check)
         cloud.requireSourceFolder()
         cloud.requireDestination()
-        val sources = photos.associateWith { cloud.verifySource(it.name, it.size, it.sha256) }
+        val sources = photos.associateWith { cloud.findSource(it.name, it.size) }
         advance(Event.Checked(sources.entries.associate { (photo, source) ->
-            photo.sha256Name() to if (source is ShareClient.Source.Verified) Match.FOUND else Match.MISSING
+            photo.key() to if (source is ShareClient.Source.Verified) Match.FOUND else Match.MISSING
         }))
         if (state.stage != Stage.READY) return Outcome.Unresolved(
             sources.filterValues { it == ShareClient.Source.Missing }.keys.map(Photo::name),
@@ -111,11 +114,11 @@ class LinkPublisher(
         if (present == null) cloud.createFolder(folder)
         for ((photo, source) in sources) {
             if (TestFolders.nfc(photo.name) !in present.orEmpty()) cloud.copy(source as ShareClient.Source.Verified, folder)
-            advance(Event.Copied(photo.sha256Name()))
+            advance(Event.Copied(photo.key()))
         }
 
         if (cloud.list(folder) != expected) throw ShareStopped(ShareFailure.INCOMPLETE)
-        photos.forEach { advance(Event.Verified(it.sha256Name())) }
+        photos.forEach { advance(Event.Verified(it.key())) }
         check(state.stage == Stage.PUBLISHING)
 
         val link = cloud.findLink(folder) ?: run {
@@ -130,12 +133,11 @@ class LinkPublisher(
 
     private fun jobId(photos: List<Photo>): String {
         val account = listOf(settings.server, settings.username, settings.testSource, settings.testDestination)
-        val key = (account + photos.map(Photo::sha256Name).sorted()).joinToString("\n")
+        val key = (account + photos.map(Photo::key).sorted()).joinToString("\n")
         return requireNotNull(GalleryProbe.sha256(key.byteInputStream()))
     }
 
     companion object {
-        const val MAX_BYTES = 256L * 1024 * 1024
         const val MAX_PHOTOS = 100
         private val LOCK = Any()
 
@@ -147,4 +149,4 @@ class LinkPublisher(
     }
 }
 
-private fun LinkPublisher.Photo.sha256Name() = "$sha256 $name"
+private fun LinkPublisher.Photo.key() = "$size $name"

@@ -101,22 +101,17 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         active?.cancel()
     }
 
-    /** Compares the current cloud bytes with the selected photo and pins the observed version. */
-    fun verifySource(name: String, size: Long, sha256: String): Source {
-        val request = dav(folders.sourceFile(name)).get()
-            .header("Accept-Encoding", "identity").header("Cache-Control", "no-store").build()
-        return send(request) { response ->
-            if (response.code == 404) return@send Source.Missing
-            expect(response, 200)
-            val body = response.body ?: throw ShareStopped(ShareFailure.NETWORK)
-            if (response.header("Content-Encoding", "identity") != "identity" || body.contentLength() < 0)
-                throw ShareStopped(ShareFailure.NETWORK)
-            if (body.contentLength() != size) return@send Source.Different
-            val etag = response.header("ETag")
-            if (etag == null || !etag.matches(Regex("\"[^\"]+\""))) throw ShareStopped(ShareFailure.NETWORK)
-            val actual = GalleryProbe.sha256(body.byteStream(), size) ?: throw ShareStopped(ShareFailure.NETWORK)
-            if (actual == sha256) Source.Verified(name, etag) else Source.Different
-        }
+    /**
+     * Matches by filename in the configured folder and exact size, without downloading the photo.
+     * The ETag pins the observed version, so a file that changes before COPY is rejected.
+     */
+    fun findSource(name: String, size: Long): Source {
+        val path = folders.sourceFile(name)
+        val entry = query(path, 0)?.single { it.path == davPath(path) } ?: return Source.Missing
+        if (entry.size != size) return Source.Different
+        val etag = entry.etag
+        if (etag == null || !etag.matches(Regex("\"[^\"]+\""))) throw ShareStopped(ShareFailure.NETWORK)
+        return Source.Verified(name, etag)
     }
 
     fun requireDestination() {
@@ -189,14 +184,28 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         return ocs
     }
 
+    /** Children of a folder, or null if it does not exist. */
     private fun propfind(path: String, depth: Int): Map<String, Long>? {
-        val (url, _) = address(path)
+        val entries = query(path, depth) ?: return null
+        val base = davPath(path)
+        require(entries.single { it.path == base }.size == FOLDER_SIZE)
+        return entries.filter { it.path != base }.associate {
+            val name = it.path.removePrefix("$base/")
+            require(it.path.startsWith("$base/") && '/' !in name)
+            TestFolders.nfc(name) to it.size
+        }
+    }
+
+    private data class Entry(val path: String, val size: Long, val etag: String?)
+
+    private fun davPath(path: String) = URI(address(path).first.encodedPath).path.trimEnd('/')
+
+    private fun query(path: String, depth: Int): List<Entry>? {
         val body = PROPERTIES.toRequestBody("application/xml; charset=utf-8".toMediaType())
         val request = dav(path).method("PROPFIND", body).header("Depth", depth.toString()).build()
         return send(request) { response ->
             if (response.code == 404) return@send null
             expect(response, 207)
-            val base = URI(url.encodedPath).path.trimEnd('/')
             val entries = davRoot(response.text(), 20_000).davChildren("response").map { item ->
                 val href = item.davChildren("href").single().textContent.trim()
                 require(href.startsWith("/") && !href.startsWith("//") && !href.contains("%2f", ignoreCase = true))
@@ -204,15 +213,14 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
                     it.davChildren("status").single().textContent.trim().split(' ').getOrNull(1) == "200"
                 }.davChildren("prop").single()
                 val folder = properties.davChildren("resourcetype").single().davChildren("collection").isNotEmpty()
-                val size = if (folder) -1 else properties.davChildren("getcontentlength").single().textContent.trim().toLong()
-                URI(href).path.trimEnd('/') to size
+                Entry(
+                    URI(href).path.trimEnd('/'),
+                    if (folder) FOLDER_SIZE else properties.davChildren("getcontentlength").single().textContent.trim().toLong(),
+                    properties.davChildren("getetag").singleOrNull()?.textContent?.trim()
+                )
             }
-            require(entries.map { it.first }.distinct().size == entries.size)
-            require(entries.single { it.first == base }.second == -1L)
-            entries.filter { it.first != base }.associate { (entry, size) ->
-                require(entry.startsWith("$base/") && '/' !in entry.removePrefix("$base/"))
-                TestFolders.nfc(entry.removePrefix("$base/")) to size
-            }
+            require(entries.map(Entry::path).distinct().size == entries.size)
+            entries
         }
     }
 
@@ -255,9 +263,10 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     }
 
     private companion object {
+        const val FOLDER_SIZE = -1L
         const val MAX_TEXT = 1024 * 1024
         const val PROPERTIES =
-            """<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>"""
+            """<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop></d:propfind>"""
         val defaultClient: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false).readTimeout(60, TimeUnit.SECONDS)
             .callTimeout(5, TimeUnit.MINUTES).build()

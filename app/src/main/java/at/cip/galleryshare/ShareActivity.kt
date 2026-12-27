@@ -24,7 +24,9 @@ import at.cip.galleryshare.data.ContentComparison
 import at.cip.galleryshare.data.ContentComparison.Result
 import at.cip.galleryshare.data.LinkPublisher
 import at.cip.galleryshare.data.NextcloudAccount
+import at.cip.galleryshare.data.LocalPhotoSize
 import at.cip.galleryshare.data.PhotoReadOnlyMatcher
+import at.cip.galleryshare.data.SelectedImageName
 import at.cip.galleryshare.data.RemotePhotoMetadata
 import at.cip.galleryshare.data.shareFailure
 import at.cip.galleryshare.domain.Stage
@@ -157,7 +159,7 @@ class ShareActivity : Activity() {
                 }
             }
         }
-        create.setOnClickListener { withPhotoLocation(::runShare) }
+        create.setOnClickListener { runShare() }
 
         fun runCheck(download: Boolean) {
             if (!check.isEnabled || isDestroyed || isFinishing) return
@@ -335,17 +337,14 @@ class ShareActivity : Activity() {
         val store = SecureConnectionStore(this)
         val settings = store.load() ?: return text(R.string.setup_needed)
         if (settings.testSource.isEmpty() || settings.testDestination.isEmpty()) return text(R.string.link_setup)
-        val gallery = GalleryProbe(contentResolver)
         var unreadable = 0
-        val photos = uris.mapIndexedNotNull { index, uri ->
+        val photos = uris.mapNotNull { uri ->
             if (stopped) return text(R.string.link_cancelled)
-            progress(getString(R.string.check_progress, index + 1, uris.size))
-            val sample = gallery.inspect(uri)
-            val size = sample.size
-            if (sample.sha256 == null || size == null) {
+            val size = LocalPhotoSize.bytes(contentResolver, uri)?.takeIf { it > 0 }
+            if (size == null) {
                 unreadable++
                 null
-            } else LinkPublisher.Photo(sample.name ?: return text(R.string.link_unnamed), size, sample.sha256)
+            } else LinkPublisher.Photo(SelectedImageName.get(contentResolver, uri) ?: return text(R.string.link_unnamed), size)
         }
         if (unreadable > 0) return getString(R.string.reselect, unreadable) to null
         val session = LinkPublisher(settings, store.journal())
@@ -369,7 +368,7 @@ class ShareActivity : Activity() {
             is LinkPublisher.Outcome.Unresolved -> listOfNotNull(
                 outcome.missing.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_missing, it.joinToString()) },
                 outcome.different.takeIf { it.isNotEmpty() }?.let {
-                    getString(if (locationAllowed()) R.string.link_different else R.string.link_location, it.joinToString())
+                    getString(R.string.link_different, it.joinToString())
                 }
             ).joinToString("\n\n") to null
             is LinkPublisher.Outcome.Failed -> text(outcome.reason.text())

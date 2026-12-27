@@ -1,5 +1,7 @@
 # Conservative matching of selected gallery images
 
+Link creation follows [ADR 0001](adr/0001-photo-identity.md): one filename match with the exact size in the configured folder. The notes below describe the read-only checks.
+
 The initial matching feature queries a single candidate path based on filename. The next iteration accepts up to 20 explicitly configured remote source directories (one per line), and defines a candidate-resolution model.
 
 ## Safety and confidence

@@ -60,8 +60,8 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
         if (url.startsWith("/nc/ocs/")) return Triple(200, ocs(request), null)
         val path = path(url)
         return when (request.method) {
-            "GET" -> sources[path]?.let { Triple(200, it, etag(it)) } ?: Triple(404, "", null)
-            "PROPFIND" -> if (path in folders) Triple(207, listing(path, request.header("Depth")!!), null)
+            "PROPFIND" -> if (path in sources) Triple(207, multistatus(entry(path, sources[path])), null)
+                else if (path in folders) Triple(207, listing(path, request.header("Depth")!!), null)
                 else Triple(404, "", null)
             "MKCOL" -> {
                 assertTrue(path.startsWith("/Test/Shares/Photos "))
@@ -104,18 +104,20 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
         return JSONObject().put("ocs", JSONObject().put("meta", JSONObject().put("statuscode", 200)).put("data", data)).toString()
     }
 
-    private fun listing(folder: String, depth: String): String {
-        fun entry(path: String, size: Int?): String {
-            val href = "/nc/remote.php/dav/files/user" + path.split('/')
-                .joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-            val type = if (size == null) "<d:resourcetype><d:collection/></d:resourcetype>"
-                else "<d:resourcetype/><d:getcontentlength>$size</d:getcontentlength>"
-            return "<d:response><d:href>$href</d:href><d:propstat><d:prop>$type</d:prop>" +
-                "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
-        }
-        val children = if (depth == "0") "" else files(folder).entries.joinToString("") { entry("$folder/${it.key}", it.value.length) }
-        return """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${entry(folder, null)}$children</d:multistatus>"""
+    private fun entry(path: String, content: String?): String {
+        val href = "/nc/remote.php/dav/files/user" + path.split('/')
+            .joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val type = if (content == null) "<d:resourcetype><d:collection/></d:resourcetype>" else
+            "<d:resourcetype/><d:getcontentlength>${content.length}</d:getcontentlength>" +
+                "<d:getetag>${etag(content).replace("\"", "&quot;")}</d:getetag>"
+        return "<d:response><d:href>$href</d:href><d:propstat><d:prop>$type</d:prop>" +
+            "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
     }
+
+    private fun multistatus(entries: String) = """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">$entries</d:multistatus>"""
+
+    private fun listing(folder: String, depth: String) = multistatus(entry(folder, null) +
+        if (depth == "0") "" else files(folder).entries.joinToString("") { entry("$folder/${it.key}", it.value) })
 }
 
 class LinkPublisherTest {
@@ -131,7 +133,7 @@ class LinkPublisherTest {
     private val photos = photos(cloud)
 
     private fun photos(cloud: FakeNextcloud) = cloud.sources.map { (path, content) ->
-        LinkPublisher.Photo(path.substringAfterLast('/'), content.length.toLong(), GalleryProbe.sha256(content.byteInputStream())!!)
+        LinkPublisher.Photo(path.substringAfterLast('/'), content.length.toLong())
     }
 
     private fun publisher(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings) = LinkPublisher(
@@ -140,7 +142,7 @@ class LinkPublisherTest {
 
     private fun failure(outcome: Outcome) = (outcome as Outcome.Failed).reason
 
-    @Test fun createsOneLinkAndRepeatedTapsReuseItWithoutReadingPhotosAgain() {
+    @Test fun createsOneLinkAndRepeatedTapsReuseIt() {
         val first = publisher().publish(photos) as Outcome.Shared
         assertEquals(3, first.count)
         assertEquals("https://example.org/nc/s/token1", first.link.url)
@@ -190,7 +192,7 @@ class LinkPublisherTest {
         val path = "/Test/Photos/a b.jpg"
         val original = cloud.sources.remove(path)!!
         assertEquals(Outcome.Unresolved(listOf("a b.jpg"), emptyList()), publisher().publish(photos))
-        cloud.sources[path] = original.reversed()
+        cloud.sources[path] = original.dropLast(1)
         assertEquals(Outcome.Unresolved(emptyList(), listOf("a b.jpg")), publisher().publish(photos))
         assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
         cloud.sources[path] = original
@@ -230,8 +232,10 @@ class LinkPublisherTest {
         for (unsafe in listOf("/Test/Photos/Shares", "/camera/Shares", "/Test", "/Test/../Shares", "")) {
             assertEquals(ShareFailure.SETUP, failure(publisher(settings = settings.copy(testDestination = unsafe)).publish(photos)))
         }
-        val large = LinkPublisher.Photo("x.jpg", LinkPublisher.MAX_BYTES + 1, "0")
-        assertEquals(ShareFailure.LIMIT, failure(publisher().publish(listOf(large))))
+        val many = (0..LinkPublisher.MAX_PHOTOS).map { LinkPublisher.Photo("$it.jpg", 1) }
+        assertEquals(ShareFailure.LIMIT, failure(publisher().publish(many)))
+        val sameName = listOf(LinkPublisher.Photo("a.jpg", 1), LinkPublisher.Photo("a.jpg", 2))
+        assertEquals(Outcome.Unresolved(emptyList(), listOf("a.jpg")), publisher().publish(sameName))
         val cancelled = publisher().apply { cancel() }
         assertEquals(ShareFailure.CANCELLED, failure(cancelled.publish(photos)))
         assertTrue(cloud.log.isEmpty())

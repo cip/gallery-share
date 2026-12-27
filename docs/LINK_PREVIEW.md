@@ -22,7 +22,7 @@ Record the commit, app version, server version and outcome of each step. Leave o
 
 ## Photo location
 
-Android removes location data from shared photos unless the app holds `ACCESS_MEDIA_LOCATION`. The bytes then differ from the synced original. The app therefore asks for this permission on the first check. On Android 17, a synthetic geotagged MediaStore photo with a temporary read grant returned changed bytes without the permission and exact bytes with it. `MediaStore.setRequireOriginal` failed for such a grant and is not used.
+Android removes location data from shared photos unless the app holds `ACCESS_MEDIA_LOCATION`. The size stays the same, so creating a link does not need this permission. Only the optional checks under Details and settings ask for it, because they compare contents. On Android 17, a synthetic geotagged MediaStore photo with a temporary read grant returned changed bytes without the permission and exact bytes with it. `MediaStore.setRequireOriginal` failed for such a grant and is not used.
 
 Copies are unchanged originals, so recipients can read any location data in them.
 
