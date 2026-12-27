@@ -1,15 +1,30 @@
 package at.cip.galleryshare
 
+import android.content.ClipData
 import android.content.Intent
+import android.widget.TextView
 import android.net.Uri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ShareIntentTest {
+    @Test fun singleImageIsCountedOnceWithBothStreamAndClip() {
+        val uri = Uri.parse("content://gallery/one")
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri("test", uri)
+            setClassName("at.cip.galleryshare.debug", ShareActivity::class.java.name)
+        }
+        ActivityScenario.launch<ShareActivity>(intent).use { scenario ->
+            scenario.onActivity { assertCount(it, 1) }
+        }
+    }
+
     @Test fun handlesMultipleImageUrisWithoutNetwork() {
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "image/jpeg"
@@ -19,7 +34,31 @@ class ShareIntentTest {
             setClassName("at.cip.galleryshare.debug", ShareActivity::class.java.name)
         }
         ActivityScenario.launch<ShareActivity>(intent).use { scenario ->
-            scenario.onActivity { assertNotNull(it.window.decorView) }
+            scenario.onActivity { assertCount(it, 2) }
         }
+    }
+
+    @Test fun clipOnlySelectionSurvivesRecreationAndDeduplicates() {
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/jpeg"
+            val first = Uri.parse("content://gallery/a")
+            clipData = ClipData.newRawUri("test", first).apply {
+                addItem(ClipData.Item(first))
+                addItem(ClipData.Item(Uri.parse("content://gallery/b")))
+            }
+            setClassName("at.cip.galleryshare.debug", ShareActivity::class.java.name)
+        }
+        ActivityScenario.launch<ShareActivity>(intent).use { scenario ->
+            scenario.onActivity { assertCount(it, 2) }
+            scenario.recreate()
+            scenario.onActivity { assertCount(it, 2) }
+        }
+    }
+
+    private fun assertCount(activity: ShareActivity, count: Int) {
+        val matches = arrayListOf<android.view.View>()
+        activity.window.decorView.findViewsWithText(matches, activity.getString(R.string.selected_count, count),
+            TextView.FIND_VIEWS_WITH_TEXT)
+        assertTrue(matches.isNotEmpty())
     }
 }

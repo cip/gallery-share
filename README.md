@@ -83,7 +83,7 @@ See [Product vision](docs/PRODUCT_VISION.md), [Architecture and security](docs/A
 
 ## Status
 
-The Android prototype accepts shared images and checks Nextcloud candidates by name and size. It does not yet copy or publish photos. See the [0.2.0 implementation plan](docs/MVP_0.2.0.md) for milestones and real-device acceptance criteria.
+The Android prototype accepts shared images and checks Nextcloud candidates by name and size. Its [read-only diagnostic](docs/NEXTCLOUD_READONLY.md) reports gallery metadata availability and compares SHA-256 when provided. It does not yet copy or publish photos. See the [0.2.0 implementation plan](docs/MVP_0.2.0.md) for milestones and real-device acceptance criteria.
 
 ## Development
 
