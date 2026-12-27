@@ -88,7 +88,7 @@ class SettingsActivity : Activity() {
         layout.addView(TextView(this).apply { setText(R.string.share_setup) })
         layout.addView(shareDirectory)
         listOf(save, check, status, forget).forEach(layout::addView)
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
 
         fun currentSettings(): NextcloudSettings? {
             val entered = SettingsInput.normalize(NextcloudSettings(server.text.toString(), user.text.toString(), "",

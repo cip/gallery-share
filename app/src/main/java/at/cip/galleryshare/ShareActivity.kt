@@ -126,7 +126,7 @@ class ShareActivity : Activity() {
             }
         })
         layout.addView(diagnostics)
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
 
         fun setBusy(busy: Boolean) {
             listOf(check, compare, settingsButton).forEach { it.isEnabled = !busy }

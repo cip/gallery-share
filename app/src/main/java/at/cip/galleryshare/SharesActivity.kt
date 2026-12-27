@@ -42,7 +42,7 @@ class SharesActivity : Activity() {
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(status)
         layout.addView(rows)
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
         run { refresh("") }
     }
 
