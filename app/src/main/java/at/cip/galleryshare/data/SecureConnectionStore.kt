@@ -15,7 +15,9 @@ data class NextcloudSettings(
     val server: String,
     val username: String,
     val appPassword: String,
-    val sourceDirectory: String
+    val sourceDirectory: String,
+    val testSource: String = "",
+    val testDestination: String = ""
 )
 
 /**
@@ -30,13 +32,12 @@ class SecureConnectionStore(context: Context) {
         return try {
         val nonce = prefs.getString("iv", null) ?: return null
         val ciphertext = prefs.getString("data", null) ?: return null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(nonce, Base64.NO_WRAP)))
-        val decoded = String(cipher.doFinal(Base64.decode(ciphertext, Base64.NO_WRAP)), StandardCharsets.UTF_8)
+        val decoded = decrypt(nonce, ciphertext)
         val json = org.json.JSONObject(decoded)
         NextcloudSettings(
             json.getString("server"), json.getString("username"),
-            json.getString("password"), json.getString("sourceDirectory")
+            json.getString("password"), json.getString("sourceDirectory"),
+            json.optString("testSource"), json.optString("testDestination")
         )
     } catch (_: Exception) {
         // Keystore keys may be unavailable after restore or device changes.
@@ -49,19 +50,44 @@ class SecureConnectionStore(context: Context) {
         require(settings.server.startsWith("https://"))
         require(settings.username.isNotBlank() && settings.appPassword.isNotBlank())
         require(sourceDirectories(settings.sourceDirectory).isNotEmpty())
+        if (settings.testSource.isNotEmpty() || settings.testDestination.isNotEmpty()) TestFolders(settings)
         val json = org.json.JSONObject().apply {
             put("server", settings.server.trim().trimEnd('/'))
             put("username", settings.username.trim())
             put("password", settings.appPassword)
             put("sourceDirectory", settings.sourceDirectory.trim())
+            put("testSource", settings.testSource)
+            put("testDestination", settings.testDestination)
         }.toString()
+        val (iv, data) = encrypt(json)
+        check(prefs.edit().putString("iv", iv).putString("data", data).commit())
+    }
+
+    private fun decrypt(nonce: String, data: String, binding: String? = null): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(nonce, Base64.NO_WRAP)))
+        binding?.let { cipher.updateAAD(it.toByteArray()) }
+        return String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), StandardCharsets.UTF_8)
+    }
+
+    private fun encrypt(json: String, binding: String? = null): Pair<String, String> {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
+        binding?.let { cipher.updateAAD(it.toByteArray()) }
         val encrypted = cipher.doFinal(json.toByteArray(StandardCharsets.UTF_8))
-        check(prefs.edit()
-            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString("data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .commit())
+        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) to Base64.encodeToString(encrypted, Base64.NO_WRAP)
+    }
+
+    fun journal() = object : LinkJournal {
+        override fun read(id: String): String? {
+            val parts = prefs.getString("job:$id", null)?.split(':') ?: return null
+            return decrypt(parts[0], parts[1], "job:$id")
+        }
+
+        override fun write(id: String, value: String) {
+            val (iv, data) = encrypt(value, "job:$id")
+            check(prefs.edit().putString("job:$id", "$iv:$data").commit())
+        }
     }
 
     fun clear() {

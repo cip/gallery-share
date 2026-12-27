@@ -40,32 +40,23 @@ class ChecksumProbe(private val client: OkHttpClient = defaultClient) {
     }
 
     private fun parse(xml: String, path: String, digest: String): Observation {
-        // Parse only the already-decoded, bounded character stream. Reject DTDs/entities.
-        require("<!" !in xml && xml.count { it == '<' } <= 256)
-        val builder = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = true
-            isExpandEntityReferences = false
-        }.newDocumentBuilder()
-        builder.setErrorHandler(DefaultHandler())
-        builder.setEntityResolver { _, _ -> error("External references disabled") }
-        val root = builder.parse(InputSource(StringReader(xml))).documentElement
-        require(root.namespaceURI == DAV && root.localName == "multistatus")
-        val response = root.children("response").single()
-        val href = response.children("href").single().textContent.trim()
+        val root = davRoot(xml, 256)
+        val response = root.davChildren("response").single()
+        val href = response.davChildren("href").single().textContent.trim()
         val resource = URI(href)
         require(href.startsWith("/") && !href.startsWith("//") && resource.rawQuery == null &&
             resource.rawFragment == null && !href.contains("%2f", ignoreCase = true) &&
             resource.path == URI(path).path)
-        val blocks = response.children("propstat").filter {
-            it.children("prop").single().children("checksums", OC).isNotEmpty()
+        val blocks = response.davChildren("propstat").filter {
+            it.davChildren("prop").single().davChildren("checksums", OC).isNotEmpty()
         }
         val block = blocks.single()
-        val statusLine = block.children("status").single().textContent.trim()
+        val statusLine = block.davChildren("status").single().textContent.trim()
         val status = Regex("""HTTP/\d(?:\.\d)? +(\d{3})(?: .*)?""").matchEntire(statusLine)?.groupValues?.get(1)
         if (status == "404") return Observation.ABSENT
         require(status == "200")
-        val container = block.children("prop").single().children("checksums", OC).single()
-        val values = container.children("checksum", OC).map { it.textContent.trim() }.filter { it.isNotEmpty() }
+        val container = block.davChildren("prop").single().davChildren("checksums", OC).single()
+        val values = container.davChildren("checksum", OC).map { it.textContent.trim() }.filter { it.isNotEmpty() }
         if (values.isEmpty()) {
             require(container.textContent.isBlank())
             return Observation.ABSENT
@@ -78,15 +69,30 @@ class ChecksumProbe(private val client: OkHttpClient = defaultClient) {
         return if (hash.equals(digest, true)) Observation.AGREES else Observation.DIFFERS
     }
 
-    private fun Element.children(name: String, ns: String = DAV) =
-        (0 until childNodes.length).mapNotNull { childNodes.item(it) as? Element }
-            .filter { it.namespaceURI == ns && it.localName == name }
-
     private companion object {
-        const val DAV = "DAV:"
         const val OC = "http://owncloud.org/ns"
         const val properties = """<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:checksums/></d:prop></d:propfind>"""
         val defaultClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false).callTimeout(15, TimeUnit.SECONDS).build()
     }
 }
+
+private const val DAV = "DAV:"
+
+/** Parse only an already-decoded, bounded character stream. Reject DTDs and entities. */
+internal fun davRoot(xml: String, maxTags: Int): Element {
+    require("<!" !in xml && xml.count { it == '<' } <= maxTags)
+    val builder = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        isExpandEntityReferences = false
+    }.newDocumentBuilder()
+    builder.setErrorHandler(DefaultHandler())
+    builder.setEntityResolver { _, _ -> error("External references disabled") }
+    val root = builder.parse(InputSource(StringReader(xml))).documentElement
+    require(root.namespaceURI == DAV && root.localName == "multistatus")
+    return root
+}
+
+internal fun Element.davChildren(name: String, ns: String = DAV) =
+    (0 until childNodes.length).mapNotNull { childNodes.item(it) as? Element }
+        .filter { it.namespaceURI == ns && it.localName == name }

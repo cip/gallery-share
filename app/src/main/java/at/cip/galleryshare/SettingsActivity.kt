@@ -64,12 +64,29 @@ class SettingsActivity : Activity() {
             setText(saved?.sourceDirectory.orEmpty())
         }
         val save = Button(this).apply { text = "Save configuration" }
+        val testSource = EditText(this).apply {
+            setHint(R.string.test_source)
+            setSingleLine()
+            setText(saved?.testSource.orEmpty())
+        }
+        val testDestination = EditText(this).apply {
+            setHint(R.string.test_destination)
+            setSingleLine()
+            setText(saved?.testDestination.orEmpty())
+        }
+        val preview = packageName.endsWith(".debug.pr14")
         val forget = Button(this).apply { text = "Forget configuration" }
         val status = TextView(this).apply {
             text = if (saved == null) "Not configured. Connection test is read-only." else "Configuration stored securely on this device."
         }
         val check = Button(this).apply { text = "Check connection" }
-        listOf(server, user, password, source, save, forget, check, status).forEach(layout::addView)
+        listOf(server, user, password, source).forEach(layout::addView)
+        if (preview) {
+            layout.addView(TextView(this).apply { setText(R.string.test_setup) })
+            layout.addView(testSource)
+            layout.addView(testDestination)
+        }
+        listOf(save, check, status, forget).forEach(layout::addView)
         setContentView(ScrollView(this).apply { addView(layout) })
 
         fun currentSettings(): NextcloudSettings? {
@@ -81,7 +98,8 @@ class SettingsActivity : Activity() {
                 status.setText(R.string.enter_password)
                 return null
             }
-            return NextcloudSettings(base, account, secret, source.text.toString())
+            return NextcloudSettings(base, account, secret, source.text.toString(),
+                testSource.text.toString().trim(), testDestination.text.toString().trim())
         }
 
         save.setOnClickListener {
@@ -93,7 +111,7 @@ class SettingsActivity : Activity() {
                 password.setHint(R.string.keep_password)
                 status.text = "Configuration saved securely."
             } catch (_: Exception) {
-                status.text = "Could not save configuration. Check HTTPS URL, account and source folder."
+                status.setText(R.string.save_failed)
             }
         }
         forget.setOnClickListener {
@@ -108,6 +126,8 @@ class SettingsActivity : Activity() {
                     password.text.clear()
                     password.setHint(R.string.password)
                     source.text.clear()
+                    testSource.text.clear()
+                    testDestination.text.clear()
                     status.text = "Configuration forgotten."
                 }.show()
         }

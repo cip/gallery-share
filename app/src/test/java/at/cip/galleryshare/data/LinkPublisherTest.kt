@@ -1,0 +1,248 @@
+package at.cip.galleryshare.data
+
+import at.cip.galleryshare.data.LinkPublisher.Outcome
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.IOException
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.util.Random
+
+/** Stateful provider model. It checks the safety invariants on every request it receives. */
+private class FakeNextcloud(names: List<String>) : Interceptor {
+    val sources = names.associate { "/Test/Photos/$it" to "content ${it.hashCode()}" }.toMutableMap()
+    val folders = mutableSetOf("/Test/Shares")
+    val copies = mutableMapOf<String, String>()
+    val links = mutableListOf<JSONObject>()
+    val log = mutableListOf<String>()
+    var expected = names.toSet()
+    var reportedPermissions = 17
+    var publicStatus = 200
+    var beforeCopy: () -> Unit = {}
+
+    enum class Fault { NONE, DROP_REQUEST, DROP_RESPONSE, SERVER_ERROR }
+    var fault: (Request) -> Fault = { Fault.NONE }
+
+    private fun etag(content: String) = "\"${content.hashCode()}\""
+    private fun path(encoded: String) = URLDecoder.decode(encoded.replace("+", "%2B"), "UTF-8")
+        .removePrefix("/nc/remote.php/dav/files/user")
+    fun files(folder: String) = copies.filterKeys { it.startsWith("$folder/") }.mapKeys { it.key.substringAfterLast('/') }
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        log.add(request.method)
+        val fault = fault(request)
+        if (fault == Fault.DROP_REQUEST) throw IOException("request lost")
+        val (code, body, etag) = if (fault == Fault.SERVER_ERROR) Triple(500, "", null) else handle(request)
+        if (fault == Fault.DROP_RESPONSE) throw IOException("response lost")
+        return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("fixture")
+            .apply { if (etag != null) header("ETag", etag) }.body(body.toResponseBody()).build()
+    }
+
+    private fun handle(request: Request): Triple<Int, String, String?> {
+        val url = request.url.encodedPath
+        if (url.startsWith("/nc/s/")) {
+            assertNull(request.header("Authorization"))
+            assertEquals("GET", request.method)
+            return Triple(publicStatus, "page", null)
+        }
+        assertNotNull(request.header("Authorization"))
+        if (url.startsWith("/nc/ocs/")) return Triple(200, ocs(request), null)
+        val path = path(url)
+        return when (request.method) {
+            "GET" -> sources[path]?.let { Triple(200, it, etag(it)) } ?: Triple(404, "", null)
+            "PROPFIND" -> if (path in folders) Triple(207, listing(path, request.header("Depth")!!), null)
+                else Triple(404, "", null)
+            "MKCOL" -> {
+                assertTrue(path.startsWith("/Test/Shares/Photos "))
+                if (folders.add(path)) Triple(201, "", null) else Triple(405, "", null)
+            }
+            "COPY" -> {
+                beforeCopy()
+                assertEquals("F", request.header("Overwrite"))
+                val target = path(java.net.URI(request.header("Destination")!!).rawPath)
+                val folder = target.substringBeforeLast('/')
+                assertTrue(folder.startsWith("/Test/Shares/Photos ") && folder in folders)
+                assertTrue("write below a published link", links.none { it.getString("path") == folder })
+                val content = sources[path] ?: return Triple(404, "", null)
+                if (request.header("If-Match") != etag(content) || target in copies) return Triple(412, "", null)
+                copies[target] = content
+                Triple(201, "", null)
+            }
+            else -> throw AssertionError("Forbidden method ${request.method}")
+        }
+    }
+
+    private fun ocs(request: Request): String {
+        assertEquals("true", request.header("OCS-APIRequest"))
+        val data: Any = if (request.method == "GET") {
+            val path = request.url.queryParameter("path")
+            JSONArray(links.filter { it.getString("path") == path })
+        } else {
+            assertEquals("POST", request.method)
+            val form = Buffer().also { request.body!!.writeTo(it) }.readUtf8().split('&')
+                .associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+            assertEquals("3", form["shareType"])
+            assertEquals("1", form["permissions"])
+            val folder = form.getValue("path")
+            assertEquals("partial set published", expected, files(folder).keys)
+            JSONObject().put("id", "${links.size + 1}").put("share_type", 3).put("path", folder)
+                .put("permissions", reportedPermissions).put("password", JSONObject.NULL).put("hide_download", 0)
+                .put("expiration", JSONObject.NULL).put("url", "https://example.org/nc/s/token${links.size + 1}")
+                .also(links::add)
+        }
+        return JSONObject().put("ocs", JSONObject().put("meta", JSONObject().put("statuscode", 200)).put("data", data)).toString()
+    }
+
+    private fun listing(folder: String, depth: String): String {
+        fun entry(path: String, size: Int?): String {
+            val href = "/nc/remote.php/dav/files/user" + path.split('/')
+                .joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+            val type = if (size == null) "<d:resourcetype><d:collection/></d:resourcetype>"
+                else "<d:resourcetype/><d:getcontentlength>$size</d:getcontentlength>"
+            return "<d:response><d:href>$href</d:href><d:propstat><d:prop>$type</d:prop>" +
+                "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+        }
+        val children = if (depth == "0") "" else files(folder).entries.joinToString("") { entry("$folder/${it.key}", it.value.length) }
+        return """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${entry(folder, null)}$children</d:multistatus>"""
+    }
+}
+
+class LinkPublisherTest {
+    private val settings = NextcloudSettings("https://example.org/nc", "user", "secret", "/Camera", "/Test/Photos", "/Test/Shares")
+    private val names = listOf("a b.jpg", "party+1.jpg", "Ömä #2.jpg")
+    private val cloud = FakeNextcloud(names)
+    private val jobs = mutableMapOf<String, String>()
+    private val journal = object : LinkJournal {
+        override fun read(id: String) = jobs[id]
+        override fun write(id: String, value: String) { jobs[id] = value }
+    }
+    private var folderCount = 0
+    private val photos = photos(cloud)
+
+    private fun photos(cloud: FakeNextcloud) = cloud.sources.map { (path, content) ->
+        LinkPublisher.Photo(path.substringAfterLast('/'), content.length.toLong(), GalleryProbe.sha256(content.byteInputStream())!!)
+    }
+
+    private fun publisher(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings) = LinkPublisher(
+        settings, journal, OkHttpClient.Builder().followRedirects(false).addInterceptor(cloud).build()
+    ) { "Photos 2026-12-27 %016x".format(++folderCount) }
+
+    private fun failure(outcome: Outcome) = (outcome as Outcome.Failed).reason
+
+    @Test fun createsOneLinkAndRepeatedTapsReuseItWithoutReadingPhotosAgain() {
+        val first = publisher().publish(photos) as Outcome.Shared
+        assertEquals(3, first.count)
+        assertEquals("https://example.org/nc/s/token1", first.link.url)
+        cloud.log.clear()
+        assertEquals(first, publisher().publish(photos.reversed()))
+        assertEquals(listOf("PROPFIND", "GET", "GET"), cloud.log)
+        assertEquals(1, cloud.links.size)
+    }
+
+    @Test fun missingOrEditedPhotosChangeNothingUntilSynced() {
+        val path = "/Test/Photos/a b.jpg"
+        val original = cloud.sources.remove(path)!!
+        assertEquals(Outcome.Unresolved(listOf("a b.jpg"), emptyList()), publisher().publish(photos))
+        cloud.sources[path] = original.reversed()
+        assertEquals(Outcome.Unresolved(emptyList(), listOf("a b.jpg")), publisher().publish(photos))
+        assertTrue(cloud.log.none { it in listOf("MKCOL", "COPY", "POST") })
+        cloud.sources[path] = original
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+    }
+
+    @Test fun sourceChangedAfterVerificationIsNotCopied() {
+        cloud.beforeCopy = { cloud.sources["/Test/Photos/a b.jpg"] = "other private pic" }
+        assertEquals(ShareFailure.SOURCE_CHANGED, failure(publisher().publish(photos)))
+        assertTrue(cloud.copies.values.none { "private" in it })
+        assertTrue(cloud.links.isEmpty())
+    }
+
+    @Test fun unexpectedFilesAreNeverPublishedAndRetryUsesAnotherFolder() {
+        cloud.fault = { if (it.method == "POST") FakeNextcloud.Fault.DROP_REQUEST else FakeNextcloud.Fault.NONE }
+        assertEquals(ShareFailure.NETWORK, failure(publisher().publish(photos)))
+        val first = cloud.folders.single { it != "/Test/Shares" }
+        cloud.copies["$first/unrelated.jpg"] = "unrelated"
+        cloud.fault = { FakeNextcloud.Fault.NONE }
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        assertNotEquals(first, cloud.links.single().getString("path"))
+        assertEquals("unrelated", cloud.copies["$first/unrelated.jpg"])
+    }
+
+    @Test fun writableOrProtectedLinksAreNotOffered() {
+        cloud.publicStatus = 303
+        assertEquals(ShareFailure.NOT_PUBLIC, failure(publisher().publish(photos)))
+        cloud.publicStatus = 200
+        cloud.links.single().put("permissions", 31)
+        assertEquals(ShareFailure.NOT_PUBLIC, failure(publisher().publish(photos)))
+        cloud.links.single().put("permissions", 17).put("password", "***")
+        assertEquals(ShareFailure.NOT_PUBLIC, failure(publisher().publish(photos)))
+        assertEquals(1, cloud.links.size)
+    }
+
+    @Test fun unsafeSetupLimitsAndCancellationStopBeforeAnyRequest() {
+        for (unsafe in listOf("/Test/Photos/Shares", "/camera/Shares", "/Test", "/Test/../Shares", "")) {
+            assertEquals(ShareFailure.SETUP, failure(publisher(settings = settings.copy(testDestination = unsafe)).publish(photos)))
+        }
+        val large = LinkPublisher.Photo("x.jpg", LinkPublisher.MAX_BYTES + 1, "0")
+        assertEquals(ShareFailure.LIMIT, failure(publisher().publish(listOf(large))))
+        val cancelled = publisher().apply { cancel() }
+        assertEquals(ShareFailure.CANCELLED, failure(cancelled.publish(photos)))
+        assertTrue(cloud.log.isEmpty())
+    }
+
+    @Test fun cancellingDuringCopyCanBeResumed() {
+        val first = publisher()
+        var copies = 0
+        cloud.beforeCopy = { if (++copies == 2) first.cancel() }
+        assertEquals(ShareFailure.CANCELLED, failure(first.publish(photos)))
+        assertTrue(cloud.links.isEmpty())
+        cloud.beforeCopy = {}
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        assertEquals(1, folderCount)
+    }
+
+    @Test fun interruptedAtCopy17Of25ResumesInTheSameFolder() {
+        val cloud = FakeNextcloud((1..25).map { "IMG_$it.jpg" })
+        var copies = 0
+        cloud.fault = {
+            if (it.method == "COPY" && ++copies == 17) FakeNextcloud.Fault.DROP_RESPONSE else FakeNextcloud.Fault.NONE
+        }
+        assertEquals(ShareFailure.NETWORK, failure(publisher(cloud).publish(photos(cloud))))
+        assertTrue(cloud.links.isEmpty())
+        assertTrue(publisher(cloud).publish(photos(cloud)) is Outcome.Shared)
+        assertEquals(25, copies)
+        assertEquals(1, folderCount)
+    }
+
+    @Test fun seededFaultSequencesPreserveSourcesAndNeverPublishPartialSets() {
+        for (seed in 0 until 300L) {
+            jobs.clear()
+            val random = Random(seed)
+            val cloud = FakeNextcloud(names)
+            val before = cloud.sources.toMap()
+            val selected = photos(cloud)
+            cloud.fault = {
+                val faults = FakeNextcloud.Fault.values()
+                if (random.nextInt(6) == 0) faults[random.nextInt(faults.size)] else FakeNextcloud.Fault.NONE
+            }
+            repeat(4) { publisher(cloud).publish(selected) }
+            cloud.fault = { FakeNextcloud.Fault.NONE }
+            val outcome = publisher(cloud).publish(selected)
+            assertTrue("seed $seed: $outcome", outcome is Outcome.Shared)
+            assertEquals("seed $seed", before, cloud.sources)
+            for (link in cloud.links) {
+                assertEquals("seed $seed", before.mapKeys { it.key.substringAfterLast('/') }, cloud.files(link.getString("path")))
+            }
+        }
+    }
+}

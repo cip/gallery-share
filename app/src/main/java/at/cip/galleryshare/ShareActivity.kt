@@ -2,7 +2,10 @@ package at.cip.galleryshare
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.view.View
+import android.view.WindowManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -16,8 +19,11 @@ import at.cip.galleryshare.data.GalleryProbe
 import at.cip.galleryshare.data.ChecksumProbe
 import at.cip.galleryshare.data.ContentComparison
 import at.cip.galleryshare.data.ContentComparison.Result
+import at.cip.galleryshare.data.LinkPublisher
 import at.cip.galleryshare.data.PhotoReadOnlyMatcher
 import at.cip.galleryshare.data.RemotePhotoMetadata
+import at.cip.galleryshare.data.ShareFailure
+import at.cip.galleryshare.domain.Stage
 import at.cip.galleryshare.data.PhotoCandidateResolver
 import java.util.concurrent.Executors
 
@@ -27,16 +33,19 @@ class ShareActivity : Activity() {
     internal var consentDialog: AlertDialog? = null
         private set
     @Volatile private var comparison: ContentComparison? = null
+    @Volatile private var publisher: LinkPublisher? = null
     @Volatile private var stopped = false
 
     private fun stopCheck() {
         stopped = true
         comparison?.cancel()
+        publisher?.cancel()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = selectedUris(intent)
+        val preview = packageName.endsWith(".debug.pr14")
         val selection = SelectionSession.from(uris.map(Uri::toString))
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -53,19 +62,31 @@ class ShareActivity : Activity() {
                 else getString(R.string.selected_count, selection.photoIds.size)
         })
         layout.addView(TextView(this).apply {
-            setText(R.string.prototype)
+            setText(if (preview) R.string.link_explainer else R.string.prototype)
         })
+        val create = Button(this).apply {
+            setText(R.string.create_link)
+            isEnabled = uris.isNotEmpty()
+        }
+        val send = Button(this).apply {
+            setText(R.string.send_link)
+            visibility = View.GONE
+        }
+        val copy = Button(this).apply {
+            setText(R.string.copy_link)
+            visibility = View.GONE
+        }
         val settingsButton = Button(this).apply {
             text = "Nextcloud settings"
             setOnClickListener { startActivity(Intent(this@ShareActivity, SettingsActivity::class.java)) }
         }
         val result = TextView(this).apply {
-            text = getString(R.string.check_explainer)
+            if (!preview) setText(R.string.check_explainer)
         }
         val check = Button(this).apply {
             setText(R.string.check_photos)
         }
-        layout.addView(check)
+        if (preview) listOf(create, send, copy).forEach(layout::addView) else layout.addView(check)
         val compare = Button(this).apply { setText(R.string.compare_content) }
         val cancel = Button(this).apply {
             setText(android.R.string.cancel)
@@ -82,6 +103,7 @@ class ShareActivity : Activity() {
         val diagnostics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+            if (preview) addView(check)
             addView(compare)
             addView(settingsButton)
             addView(report)
@@ -97,6 +119,41 @@ class ShareActivity : Activity() {
         layout.addView(diagnostics)
         setContentView(ScrollView(this).apply { addView(layout) })
 
+        fun setBusy(busy: Boolean) {
+            listOf(check, compare, settingsButton).forEach { it.isEnabled = !busy }
+            create.isEnabled = !busy && uris.isNotEmpty()
+            cancel.isEnabled = busy
+            cancel.visibility = if (busy) View.VISIBLE else View.GONE
+            if (busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        fun runShare() {
+            if (!create.isEnabled || isDestroyed || isFinishing) return
+            stopped = false
+            setBusy(true)
+            worker.execute {
+                val message = createLink(uris) { text -> runOnUiThread { if (!stopped) result.text = text } }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    setBusy(false)
+                    result.text = message.first
+                    val link = message.second ?: return@runOnUiThread
+                    create.visibility = View.GONE
+                    send.visibility = View.VISIBLE
+                    copy.visibility = View.VISIBLE
+                    send.setOnClickListener { sendLink(link) }
+                    copy.setOnClickListener {
+                        getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
+                        result.setText(R.string.link_copied)
+                    }
+                    if (hasWindowFocus()) sendLink(link)
+                }
+            }
+        }
+        create.setOnClickListener { runShare() }
+
         fun runCheck(download: Boolean) {
             if (!check.isEnabled || isDestroyed || isFinishing) return
             if (uris.isEmpty()) {
@@ -104,11 +161,7 @@ class ShareActivity : Activity() {
                 return
             }
             stopped = false
-            check.isEnabled = false
-            settingsButton.isEnabled = false
-            compare.isEnabled = false
-            cancel.visibility = View.VISIBLE
-            cancel.isEnabled = true
+            setBusy(true)
             result.text = "Checking images…"
             report.text = ""
             worker.execute {
@@ -223,10 +276,7 @@ class ShareActivity : Activity() {
                         }
                         if (!stopped) report.text = lines.joinToString("\n\n")
                         check.text = "Check again"
-                        check.isEnabled = true
-                        settingsButton.isEnabled = true
-                        compare.isEnabled = true
-                        cancel.visibility = View.GONE
+                        setBusy(false)
                     }
                 }
             }
@@ -238,6 +288,68 @@ class ShareActivity : Activity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setOnDismissListener { consentDialog = null }
                 .setPositiveButton(R.string.compare_now) { _, _ -> runCheck(true) }.show()
+        }
+    }
+
+    private fun sendLink(link: String) = startActivity(Intent.createChooser(
+        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link),
+        getString(R.string.send_link)))
+
+    /** Runs on the worker. Returns the message to show and the link once it is complete and public. */
+    private fun createLink(uris: List<Uri>, progress: (String) -> Unit): Pair<String, String?> {
+        fun text(id: Int) = getString(id) to null
+        val store = SecureConnectionStore(this)
+        val settings = store.load() ?: return text(R.string.setup_needed)
+        if (settings.testSource.isEmpty() || settings.testDestination.isEmpty()) return text(R.string.link_setup)
+        val gallery = GalleryProbe(contentResolver)
+        var unreadable = 0
+        val photos = uris.mapIndexedNotNull { index, uri ->
+            if (stopped) return text(R.string.link_cancelled)
+            progress(getString(R.string.check_progress, index + 1, uris.size))
+            val sample = gallery.inspect(uri)
+            val size = sample.size
+            if (sample.sha256 == null || size == null) {
+                unreadable++
+                null
+            } else LinkPublisher.Photo(sample.name ?: return text(R.string.link_unnamed), size, sample.sha256)
+        }
+        if (unreadable > 0) return getString(R.string.reselect, unreadable) to null
+        val session = LinkPublisher(settings, store.journal())
+        publisher = session
+        if (stopped) return text(R.string.link_cancelled)
+        val outcome = session.publish(photos) { state ->
+            when (state.stage) {
+                Stage.CHECKING -> progress(getString(R.string.link_checking))
+                Stage.READY -> progress(getString(R.string.link_copying, 1, state.selected.size))
+                Stage.COPYING -> progress(getString(R.string.link_copying, state.copied.size + 1, state.selected.size))
+                Stage.PUBLISHING -> progress(getString(R.string.link_publishing))
+                else -> Unit
+            }
+        }
+        publisher = null
+        return when (outcome) {
+            is LinkPublisher.Outcome.Shared -> listOfNotNull(
+                getString(R.string.link_ready, outcome.count),
+                outcome.link.expires?.let { getString(R.string.link_expires, it) }
+            ).joinToString("\n") to outcome.link.url
+            is LinkPublisher.Outcome.Unresolved -> listOfNotNull(
+                outcome.missing.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_missing, it.joinToString()) },
+                outcome.different.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_different, it.joinToString()) }
+            ).joinToString("\n\n") to null
+            is LinkPublisher.Outcome.Failed -> text(when (outcome.reason) {
+                ShareFailure.SETUP -> R.string.link_setup
+                ShareFailure.EMPTY -> R.string.unsupported
+                ShareFailure.LIMIT -> R.string.link_limit
+                ShareFailure.DENIED -> R.string.content_denied
+                ShareFailure.DESTINATION_MISSING -> R.string.link_destination_missing
+                ShareFailure.NO_SPACE -> R.string.link_no_space
+                ShareFailure.SOURCE_CHANGED -> R.string.link_source_changed
+                ShareFailure.INCOMPLETE -> R.string.link_incomplete
+                ShareFailure.LINK_DENIED -> R.string.link_denied
+                ShareFailure.NOT_PUBLIC -> R.string.link_not_public
+                ShareFailure.NETWORK -> R.string.link_network
+                ShareFailure.CANCELLED -> R.string.link_cancelled
+            })
         }
     }
 

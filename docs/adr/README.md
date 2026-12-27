@@ -8,6 +8,7 @@ Use an ADR when a choice affects photo safety, provider contracts, identity, per
 | --- | --- | --- |
 | [0001](0001-photo-identity.md) | Verify photo identity before server-side copying | Proposed |
 | [0002](0002-local-preview.md) | Preserve the local preview signing identity and settings | Proposed |
+| [0003](0003-test-folder-link-sharing.md) | Limit link sharing to configured test folders | Proposed |
 
 ## Workflow
 
