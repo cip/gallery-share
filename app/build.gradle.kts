@@ -24,7 +24,6 @@ android {
             initWith(signingConfigs.getByName("debug"))
             storeFile = file(previewKey)
         }
-        sourceSets.getByName("debug").res.srcDir("src/localPreview/res")
     }
     buildTypes {
         debug {
