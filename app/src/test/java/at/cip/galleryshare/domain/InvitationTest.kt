@@ -41,6 +41,8 @@ class InvitationTest {
             assertTrue(title.length <= Invitation.MAX_TITLE)
             assertTrue(title.none { it in "/\\%:\n" } && !title.startsWith(".") && title != "..")
         }
-        for (language in Language.entries) assertTrue(Invitation.defaultTitle(language, day).contains("2027"))
+        val titles = Language.entries.map { Invitation.defaultTitle(it, day) }
+        assertEquals(listOf("Fotos 27.05.2027", "Fotos 27-05-2027", "Photos 2027-05-27"), titles)
+        assertEquals(titles, titles.map(Invitation::cleanTitle))
     }
 }

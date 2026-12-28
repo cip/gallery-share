@@ -129,11 +129,12 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         /** Halves of characters outside the basic plane, for example from a cut emoji. */
         private val BROKEN = Regex("[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]")
 
-        fun defaultTitle(language: Language, day: LocalDate): String = cleanTitle(when (language) {
-            Language.GERMAN -> "Fotos vom "
-            Language.SPANISH -> "Fotos del "
-            Language.ENGLISH -> "Photos from "
-        } + format(day, language))
+        /** Short, with a numeric date. Slashes are not possible in folder names. */
+        fun defaultTitle(language: Language, day: LocalDate): String = when (language) {
+            Language.GERMAN -> "Fotos " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT))
+            Language.SPANISH -> "Fotos " + day.format(DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT))
+            Language.ENGLISH -> "Photos $day"
+        }
 
         /** The title is also a folder name, so characters that servers or ZIP tools reject become spaces. */
         fun cleanTitle(text: String): String {
