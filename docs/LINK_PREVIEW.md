@@ -16,12 +16,17 @@ Leave the share folder out of your photo sync, and do not share the folder itsel
 2. When the link is ready, send it with or without text through a messenger. Going back should lead to the gallery.
 3. Turn off the sender's phone or its network. Open the link on another device on a different network without signing in. Save one photo and download the full set.
 4. Repeat with a photo that is not synced yet. No folder or link should appear. Sync it, then tap **Create link** again.
-5. Confirm the original photos are unchanged.
-6. Open **My links**, remove the link and reopen it in the browser. It should no longer work. Confirm that only its copies disappeared from the share folder.
+5. Share a mixed selection with a large video. Confirm that the video plays or downloads on the other device.
+6. Confirm the originals are unchanged.
+7. Open **My links**, remove the link and reopen it in the browser. It should no longer work. Confirm that only its copies disappeared from the share folder.
 
 Links stay active for the selected time or until removed. Afterwards the copies remain until the entry is removed under **My links**. Check that the Readme is shown above the photos and that the downloaded folder carries the title.
 
 Record the commit, app version, server version and outcome of each step. Leave out links, paths, photos and credentials.
+
+## Videos
+
+Videos work like photos and must be synced to one of the photo folders, see [ADR 0005](adr/0005-videos.md). Copying a large video can take minutes. Keep the app open until the link is ready.
 
 ## Photo location
 

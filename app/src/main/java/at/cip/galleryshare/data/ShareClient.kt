@@ -112,12 +112,14 @@ data class PublicLink(val url: String, val expires: String?)
  * The only component that writes to Nextcloud. It can create a folder, COPY a verified source version
  * into it without overwriting, and create a read-only link. DELETE is limited to such links and
  * folders, never the share folder itself or a photo folder. The only uploads are a Readme and marker
- * in the share folder and a Readme next to the copies. It never uploads photos and has no MOVE.
+ * in the share folder and a Readme next to the copies. It never uploads photos or videos and has no MOVE.
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     // Setup checks also run without test folders. Every write goes through this policy.
     private val folders by lazy { ShareFolders(settings) }
-    private val userId by lazy { send(NextcloudAccount.request(settings), NextcloudAccount::parse) }
+    private val userId by lazy { send(NextcloudAccount.request(settings), read = NextcloudAccount::parse) }
+    /** Some servers answer only after a large video is copied completely. */
+    private val copyHttp by lazy { http.newBuilder().readTimeout(15, TimeUnit.MINUTES).callTimeout(15, TimeUnit.MINUTES).build() }
     @Volatile private var active: Call? = null
     @Volatile var cancelled = false
         private set
@@ -289,7 +291,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
             .header("Overwrite", "F")
             .header("If-Match", source.etag)
             .build()
-        send(request) {
+        send(request, copyHttp) {
             if (it.code == 412 || it.code == 404) throw ShareStopped(ShareFailure.SOURCE_CHANGED)
             expect(it, 201)
         }
@@ -312,7 +314,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     /** Public links of one app folder, or of the whole account. */
     private fun links(folder: String?): List<JSONObject> {
         val url = ocs().apply { if (folder != null) addQueryParameter("path", folders.shareFolder(folder)) }.build()
-        val json = send(authorized(url).header("OCS-APIRequest", "true").get().build(), ::ocsResult)
+        val json = send(authorized(url).header("OCS-APIRequest", "true").get().build(), read = ::ocsResult)
         val shares = json.getJSONArray("data")
         return (0 until shares.length()).map(shares::getJSONObject).filter { it.getInt("share_type") == 3 }
     }
@@ -345,7 +347,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     private fun revoke(link: JSONObject) {
         val id = link.getString("id")
         if (!id.matches(Regex("\\d+"))) throw ShareStopped(ShareFailure.NETWORK)
-        send(authorized(ocs().addPathSegment(id).build()).header("OCS-APIRequest", "true").delete().build(), ::ocsResult)
+        send(authorized(ocs().addPathSegment(id).build()).header("OCS-APIRequest", "true").delete().build(), read = ::ocsResult)
     }
 
     /** Deletes the whole app folder of a share. */
@@ -359,7 +361,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         val form = FormBody.Builder().add("path", folders.shareFolder(folder)).add("shareType", "3")
             .add("permissions", "1").add("publicUpload", "false")
             .apply { if (until != null) add("expireDate", until.plusDays(1).toString()) }.build()
-        send(authorized(ocs().build()).header("OCS-APIRequest", "true").post(form).build(), ::ocsResult)
+        send(authorized(ocs().build()).header("OCS-APIRequest", "true").post(form).build(), read = ::ocsResult)
     }
 
     /** Opens the link without credentials. A login or password page redirects and is rejected. */
@@ -440,7 +442,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
     private fun ocs() = (settings.server.trim().trimEnd('/') + "/ocs/v2.php/apps/files_sharing/api/v1/shares")
         .toHttpUrl().newBuilder().addQueryParameter("format", "json")
 
-    private fun <T> send(request: Request, read: (Response) -> T): T {
+    private fun <T> send(request: Request, http: OkHttpClient = this.http, read: (Response) -> T): T {
         var status = ""
         fun attempt(): T {
             val call = http.newCall(request)

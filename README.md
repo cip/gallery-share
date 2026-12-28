@@ -83,7 +83,7 @@ See [Product vision](docs/PRODUCT_VISION.md), [Architecture and security](docs/A
 
 ## Status
 
-The app opens as a sheet above your gallery, finds the selected photos in Nextcloud by name and size, and [creates, sends and removes links](docs/LINK_PREVIEW.md). See the [0.2.0 implementation plan](docs/MVP_0.2.0.md) for milestones and real-device acceptance criteria.
+The app opens as a sheet above your gallery, finds the selected photos and videos in Nextcloud by name and size, and [creates, sends and removes links](docs/LINK_PREVIEW.md). See the [0.2.0 implementation plan](docs/MVP_0.2.0.md) for milestones and real-device acceptance criteria.
 
 ## Development
 

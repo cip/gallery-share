@@ -6,11 +6,11 @@
     <string name="confirm_forget">Remove the saved connection, password, folders and share records from this app? Links and copies in Nextcloud stay available.</string>
     <string name="forget">Remove settings</string>
     <string name="app_name" translatable="false">Gallery Share</string>
-    <string name="reselect">Could not read %1$d photo(s). Select them again in your gallery.</string>
-    <string name="unsupported">No supported image selection was received.</string>
+    <string name="reselect">Could not read %1$d file(s). Select them again in your gallery.</string>
+    <string name="unsupported">Nothing to share was received. Select only photos and videos in your gallery.</string>
     <string name="save_failed">Your entries look fine, but could not be stored securely on this device. Try again.</string>
     <string name="create_link">Create link</string>
-    <string name="link_copying">Copying photo %1$d of %2$d in Nextcloud…</string>
+    <string name="link_copying">Copying file %1$d of %2$d in Nextcloud…</string>
     <string name="link_checking">Comparing with Nextcloud…</string>
     <string name="link_publishing">Creating link…</string>
     <string name="link_expires">Your server ends this link on %1$s.</string>
@@ -18,12 +18,12 @@
     <string name="copy_link">Copy link</string>
     <string name="link_copied">Link copied.</string>
     <string name="link_missing">Not in your Nextcloud photo folders yet: %1$s. Run your usual sync, then tap Create link again.</string>
-    <string name="link_different">Same name but different file size in Nextcloud: %1$s. The upload may be incomplete, or the photo was edited. Run your usual sync, then try again.</string>
-    <string name="link_unnamed">A photo has no usable filename. Select it again in your gallery.</string>
-    <string name="link_limit">Too many photos for one link. Select up to 100.</string>
+    <string name="link_different">Same name but different file size in Nextcloud: %1$s. The upload may be incomplete, or the file was edited. Run your usual sync, then try again.</string>
+    <string name="link_unnamed">A file has no usable filename. Select it again in your gallery.</string>
+    <string name="link_limit">Too many files for one link. Select up to 100.</string>
     <string name="link_destination_missing">The share folder does not exist in Nextcloud. Tap Check connection under Nextcloud settings to create it.</string>
     <string name="link_no_space">Not enough free space in Nextcloud for the copies.</string>
-    <string name="link_source_changed">A photo changed in Nextcloud while copying. Try again.</string>
+    <string name="link_source_changed">A file changed in Nextcloud while copying. Try again.</string>
     <string name="link_incomplete">Not all copies are complete, so no link was created. Try again.</string>
     <string name="link_not_public">The link does not open without signing in, so it is not offered. Check its settings in Nextcloud.</string>
     <string name="link_network">Nextcloud did not respond as expected. Tap Create link again to continue safely.</string>
@@ -52,25 +52,25 @@
     <string name="my_links">My links</string>
     <string name="unfinished_link">Not finished, no link created.</string>
     <string name="remove_link">Remove</string>
-    <string name="confirm_remove">The link stops working for everyone. The copies in your share folder are deleted. Your original photos stay unchanged.</string>
+    <string name="confirm_remove">The link stops working for everyone. The copies in your share folder are deleted. Your originals stay unchanged.</string>
     <string name="checking_link">Checking link…</string>
     <string name="removing_link">Removing link and copies…</string>
-    <string name="link_removed">Removed. The link no longer works. Your original photos are unchanged.</string>
+    <string name="link_removed">Removed. The link no longer works. Your originals are unchanged.</string>
     <string name="folder_kept">The link no longer works. The folder was kept because it contains files that cannot be confirmed as copies. Check it in Nextcloud.</string>
     <string name="link_moved">The folder of this link was moved or renamed in Nextcloud. The link still works. Tap Remove to turn it off.</string>
     <string name="moved_revoked">The link no longer works. Its folder was moved or renamed, so the copies were kept. Delete them in Nextcloud if you no longer need them.</string>
     <string name="no_active_link">This link no longer exists in Nextcloud. You can remove the entry.</string>
     <string name="manage_retry">Nextcloud did not confirm this. Try again. Nothing outside this share was changed.</string>
-    <string name="no_links">No links yet. Select photos in your gallery and share them with Gallery Share.</string>
+    <string name="no_links">No links yet. Select photos or videos in your gallery and share them with Gallery Share.</string>
     <string name="hidden_links">%1$d more link(s) belong to another account or cannot be read.</string>
     <string name="setup_needed_links">Set up Nextcloud first.</string>
-    <string name="failure_source_folder">A photo is in a Nextcloud folder whose name contains a percent sign or backslash. Rename that folder, then try again.</string>
-    <string name="failure_too_many_matches">Nextcloud has too many files with the same names as these photos. Enter a more specific photo folder in Nextcloud settings.</string>
+    <string name="failure_source_folder">A file is in a Nextcloud folder whose name contains a percent sign or backslash. Rename that folder, then try again.</string>
+    <string name="failure_too_many_matches">Nextcloud has too many files with the same names as these files. Enter a more specific photo folder in Nextcloud settings.</string>
     <string name="technical_detail">Technical cause: %1$s</string>
-    <string name="subfolders_included">Photos in subfolders are found too.</string>
-    <string name="subfolders_unavailable">This server does not allow searching subfolders. Only photos directly in the entered folders are found, so enter the exact folder.</string>
+    <string name="subfolders_included">Photos and videos in subfolders are found too.</string>
+    <string name="subfolders_unavailable">This server does not allow searching subfolders. Only files directly in the entered folders are found, so enter the exact folder.</string>
     <string name="link_ambiguous">Found more than once in Nextcloud:\n%1$s\nKeep one of them, or enter a more specific photo folder in Nextcloud settings.</string>
-    <string name="link_same_name">Several selected photos have the same name: %1$s. Share them in separate links.</string>
+    <string name="link_same_name">Several selected files have the same name: %1$s. Share them in separate links.</string>
     <string name="share_folder_title">Share folder</string>
     <string name="use_folder">Use folder</string>
     <string name="use_anyway">Use anyway</string>
@@ -83,37 +83,28 @@
     <string name="creating_folder">Setting up share folder…</string>
     <string name="folder_created">Share folder ready.</string>
     <string name="folder_created_no_readme">Share folder ready, but the Readme could not be saved. Sharing works without it.</string>
-    <string name="readme_text"># Gallery Share\n\nThe Gallery Share app keeps copies of photos here for links you have sent. Each link has its own subfolder. Your originals stay in your photo folders.\n\n- To end a link and delete its copies, use **My links** in the app.\n- If you delete a subfolder here, its link stops working.\n- Do not put your own files here or share this folder itself.\n- Leave this folder out of your photo sync. Otherwise the copies may appear in your gallery.\n\nThe hidden file `.gallery-share.json` tells the app that this folder is its own.\n\nAbout the app: https://github.com/cip/gallery-share\n</string>
-    <string name="settings_intro">Set up and check your connection here. To share, select photos in your gallery.</string>
+    <string name="readme_text"># Gallery Share\n\nThe Gallery Share app keeps copies of photos and videos here for links you have sent. Each link has its own subfolder. Your originals stay in your photo folders.\n\n- To end a link and delete its copies, use **My links** in the app.\n- If you delete a subfolder here, its link stops working.\n- Do not put your own files here or share this folder itself.\n- Leave this folder out of your photo sync. Otherwise the copies may appear in your gallery.\n\nThe hidden file `.gallery-share.json` tells the app that this folder is its own.\n\nAbout the app: https://github.com/cip/gallery-share\n</string>
+    <string name="settings_intro">Set up and check your connection here. To share, select photos or videos in your gallery.</string>
     <string name="save">Save</string>
     <string name="not_configured">Not set up yet.</string>
     <string name="configured">Settings are stored securely on this device.</string>
     <string name="check_connection">Check connection</string>
     <string name="forgotten">Settings removed from this app.</string>
     <string name="nextcloud_settings">Nextcloud settings</string>
-    <plurals name="link_ready">
-        <item quantity="one">Link ready for %1$d photo. You can send it now.</item>
-        <item quantity="other">Link ready for %1$d photos. You can send it now.</item>
-    </plurals>
-    <plurals name="link_title">
-        <item quantity="one">%1$s · %2$d photo</item>
-        <item quantity="other">%1$s · %2$d photos</item>
-    </plurals>
-    <string name="link_explainer">Anyone with the link can view and download the original photos, including location data if present.</string>
+    <string name="link_ready">Link ready for %1$s. You can send it now.</string>
+    <string name="link_title">%1$s · %2$s</string>
+    <string name="link_explainer">Anyone with the link can view and download the original files, including location data if present.</string>
     <string name="link_setup">Tap the gear and enter your photo folders and a share folder.</string>
     <string name="set_up">Set up Nextcloud</string>
     <string name="try_again">Try again</string>
     <string name="more_photos">+%1$d</string>
-    <plurals name="share_title">
-        <item quantity="one">Share %1$d photo</item>
-        <item quantity="other">Share %1$d photos</item>
-    </plurals>
+    <string name="share_title">Share %1$s</string>
     <string name="section_connection">Connection</string>
     <string name="section_folders">Folders</string>
     <string name="label_server">Nextcloud address</string>
     <string name="label_source">Photo folders</string>
     <string name="hint_source">/Photos</string>
-    <string name="source_folders">One per line. Subfolders are included.</string>
+    <string name="source_folders">For photos and videos, one per line. Subfolders are included.</string>
     <string name="password_help">Create one in Nextcloud under Personal settings, Security.</string>
     <string name="send">Send</string>
     <string name="copy">Copy</string>
@@ -136,4 +127,13 @@
     <string name="only_link">Link only</string>
     <string name="copied">Copied.</string>
     <string name="credit">Mention Gallery Share in the message</string>
+    <plurals name="photos">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="videos">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <string name="photos_and_videos">%1$s and %2$s</string>
 </resources>

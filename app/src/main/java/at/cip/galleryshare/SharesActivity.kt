@@ -20,6 +20,7 @@ import at.cip.galleryshare.data.ShareManager
 import at.cip.galleryshare.data.ShareManager.Result
 import at.cip.galleryshare.data.SharePreview
 import at.cip.galleryshare.data.ShareRecord
+import at.cip.galleryshare.domain.MediaCount
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.Date
@@ -85,7 +86,7 @@ class SharesActivity : Activity() {
             val invitation = record.invitation
             if (invitation == null) withLink(item, use) else PopupMenu(this, row.findViewById(id)).apply {
                 menu.add(R.string.text_and_link).setOnMenuItemClickListener {
-                    withLink(item) { link -> use(invitation.message(record.photos.orEmpty().size, link, creditEnabled())) }
+                    withLink(item) { link -> use(invitation.message(MediaCount.of(record.photos.orEmpty()), link, creditEnabled())) }
                     true
                 }
                 menu.add(R.string.only_link).setOnMenuItemClickListener {
@@ -130,8 +131,8 @@ class SharesActivity : Activity() {
     private fun dateAndCount(record: ShareRecord): String {
         val date = record.created?.let { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it)) }
             ?: record.folder.removePrefix("Photos ").take(10)
-        val count = record.photos?.size ?: return date
-        return resources.getQuantityString(R.plurals.link_title, count, date, count)
+        val media = MediaCount.of(record.photos ?: return date)
+        return getString(R.string.link_title, date, media.text(this))
     }
 
     private fun withLink(item: ShareManager.Item, use: (String) -> Unit) {

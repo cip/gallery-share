@@ -3,6 +3,7 @@ package at.cip.galleryshare.data
 import at.cip.galleryshare.domain.Event
 import at.cip.galleryshare.domain.Invitation
 import at.cip.galleryshare.domain.Match
+import at.cip.galleryshare.domain.MediaCount
 import at.cip.galleryshare.domain.SharingReducer
 import at.cip.galleryshare.domain.SharingState
 import at.cip.galleryshare.domain.Stage
@@ -23,6 +24,7 @@ class LinkPublisher(
     private val http: OkHttpClient? = null,
     private val newFolder: () -> String = ::randomFolder
 ) {
+    /** A selected photo or video. */
     data class Photo(val name: String, val size: Long)
 
     sealed interface Outcome {
@@ -71,7 +73,7 @@ class LinkPublisher(
         if (cancelled) throw ShareStopped(ShareFailure.CANCELLED)
 
         val copies = photos.associate { ShareFolders.nfc(it.name) to it.size }
-        val note = invitation.readme()
+        val note = invitation.readme(MediaCount.of(copies.keys))
         val expected = copies + (ShareFolders.README to note.toByteArray().size.toLong())
         // Another title, date or language is another share.
         val id = jobId(photos, invitation)
