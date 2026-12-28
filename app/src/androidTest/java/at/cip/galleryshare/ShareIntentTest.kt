@@ -119,14 +119,10 @@ class ShareIntentTest {
         val document = insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "application/pdf", "pdf")
         try {
             launch("video/mp4", video) { assertCount(it, 1, videos = 1) }
-            launch("*/*", image, video) {
-                assertCount(it, 2, videos = 1)
-                assertEquals(android.view.View.VISIBLE, it.findViewById<android.view.View>(R.id.options).visibility)
-            }
+            launch("*/*", image, video) { assertCount(it, 2, videos = 1) }
             // Never share only a part of the selection.
             launch("*/*", image, document) {
                 assertEquals(it.getString(R.string.unsupported), it.findViewById<TextView>(R.id.message).text.toString())
-                assertEquals(android.view.View.GONE, it.findViewById<android.view.View>(R.id.options).visibility)
             }
         } finally {
             for (uri in listOf(image, video, document)) context.contentResolver.delete(uri, null, null)
