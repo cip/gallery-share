@@ -333,7 +333,7 @@ class ShareActivity : Activity() {
         return when (outcome) {
             is LinkPublisher.Outcome.Shared -> listOfNotNull(
                 resources.getQuantityString(R.plurals.link_ready, outcome.count, outcome.count),
-                invitation.until?.let { getString(R.string.online_until, shortDate(it)) }
+                invitation.until?.let { getString(R.string.online_until, it) }
                     ?: outcome.link.expires?.let { getString(R.string.link_expires, it) }
             ).joinToString("\n") to outcome.link.url
             is LinkPublisher.Outcome.Unresolved -> listOfNotNull(

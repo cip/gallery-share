@@ -2,9 +2,6 @@ package at.cip.galleryshare.domain
 
 import java.text.Normalizer
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 
 /** Languages for recipients. They do not depend on the language of the app. */
 enum class Language(val code: String, val label: String) {
@@ -63,7 +60,7 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
     }
 
     private fun notice(language: Language): String {
-        val date = until?.let { format(it, language) }
+        val date = until
         return when (language) {
             Language.GERMAN -> (if (date == null) "Der Link bleibt nicht für immer online." else "Online bis $date.") +
                 " Speichere, was du behalten möchtest."
@@ -75,11 +72,11 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
     }
 
     private fun shortNotice(language: Language): String {
-        val date = until?.let { format(it, language) }
+        val date = until
         return when (language) {
             Language.GERMAN -> (if (date == null) "**Der Link wird später gelöscht.**" else "**Online bis $date.**") +
                 "\n**Speichere, was dir wichtig ist.**"
-            Language.SPANISH -> (if (date == null) "**El enlace se borrará más adelante.**" else "**Disponible hasta el**\n**$date.**") +
+            Language.SPANISH -> (if (date == null) "**El enlace se borrará más adelante.**" else "**Disponible hasta el $date.**") +
                 "\n**Guarda lo que quieras conservar.**"
             Language.ENGLISH -> (if (date == null) "**The link will be removed later.**" else "**Online until $date.**") +
                 "\n**Save what you want to keep.**"
@@ -156,12 +153,6 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
                     it in '\u2066'..'\u2069') ' ' else it
             }.joinToString("").replace(Regex(" +"), " ").trim(' ', '.').take(MAX_TITLE)
             return spaced.dropLastWhile(Char::isHighSurrogate).trim(' ', '.')
-        }
-
-        private fun format(day: LocalDate, language: Language): String {
-            // Keeps regional forms such as the Austrian month name.
-            val locale = Locale.getDefault().takeIf { it.language == language.code } ?: Locale(language.code)
-            return day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
         }
     }
 }

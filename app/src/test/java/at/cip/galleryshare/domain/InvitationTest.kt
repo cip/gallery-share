@@ -9,7 +9,7 @@ class InvitationTest {
     private val day = LocalDate.of(2027, 5, 27)
 
     @Test fun messageUsesOnlyTheChosenLanguages() {
-        assertEquals("Oma 80 (1 foto)\nDisponible hasta el 27 de mayo de 2027. Guarda lo que quieras conservar.\n\nVer:\nhttps://x",
+        assertEquals("Oma 80 (1 foto)\nDisponible hasta el 2027-05-27. Guarda lo que quieras conservar.\n\nVer:\nhttps://x",
             Invitation("Oma 80", day, listOf(Language.SPANISH)).message(1, "https://x"))
         val mixed = Invitation("Oma 80", null, listOf(Language.GERMAN, Language.SPANISH)).message(12, "https://x").split("\n\n")
         assertEquals(3, mixed.first().lines().size)

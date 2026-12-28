@@ -20,9 +20,10 @@ import at.cip.galleryshare.data.ShareManager
 import at.cip.galleryshare.data.ShareManager.Result
 import at.cip.galleryshare.data.SharePreview
 import at.cip.galleryshare.data.ShareRecord
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Links created by this app, with send, copy and confirmed removal. */
@@ -73,7 +74,7 @@ class SharesActivity : Activity() {
             when {
                 !record.linkAttempted -> getString(R.string.unfinished_link)
                 expired -> getString(R.string.expired)
-                else -> record.until?.let { getString(R.string.online_until, shortDate(it)) }
+                else -> record.until?.let { getString(R.string.online_until, it) }
             }
         ).joinToString("\n")
         fun button(id: Int, visible: Boolean, action: () -> Unit) = row.findViewById<View>(id).run {
@@ -127,7 +128,7 @@ class SharesActivity : Activity() {
     private fun title(record: ShareRecord): String = record.title ?: dateAndCount(record)
 
     private fun dateAndCount(record: ShareRecord): String {
-        val date = record.created?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
+        val date = record.created?.let { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it)) }
             ?: record.folder.removePrefix("Photos ").take(10)
         val count = record.photos?.size ?: return date
         return resources.getQuantityString(R.plurals.link_title, count, date, count)

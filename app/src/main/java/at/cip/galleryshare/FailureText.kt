@@ -2,9 +2,6 @@ package at.cip.galleryshare
 
 import android.content.Context
 import at.cip.galleryshare.data.ShareFailure
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** One explanation per cause, shared by setup, photo checks and link creation. */
 internal fun ShareFailure.text(): Int = when (this) {
@@ -35,8 +32,6 @@ internal fun ShareFailure.text(): Int = when (this) {
 /** Adds the technical cause where the explanation alone cannot name it. */
 internal fun Context.withDetail(message: Int, detail: String): String =
     if (detail.isEmpty()) getString(message) else getString(message) + "\n" + getString(R.string.technical_detail, detail)
-
-internal fun shortDate(day: LocalDate): String = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
 /** Whether messages mention this app. Chosen in the share sheet and kept. */
 internal fun Context.creditEnabled(): Boolean =
