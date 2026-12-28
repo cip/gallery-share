@@ -121,5 +121,4 @@
     <string name="share_setup">The app puts copies here for each link. It only reads your photo folders and never changes them.</string>
     <string name="stopping">Stopping…</string>
     <string name="hint_server" translatable="false">https://cloud.example.org</string>
-    <string name="hint_share" translatable="false">/GalleryShare</string>
 </resources>

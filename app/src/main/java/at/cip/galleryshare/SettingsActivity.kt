@@ -13,7 +13,6 @@ import at.cip.galleryshare.data.SettingsInput
 import at.cip.galleryshare.data.SettingsInput.Kind
 import at.cip.galleryshare.data.SetupCheck
 import at.cip.galleryshare.data.ShareClient.Destination
-import at.cip.galleryshare.data.ShareFolders
 import java.util.concurrent.Executors
 
 /** Connection settings are encrypted by SecureConnectionStore. */
@@ -40,7 +39,7 @@ class SettingsActivity : Activity() {
         }
         val source = findViewById<EditText>(R.id.source).apply { setText(saved?.sourceDirectory.orEmpty()) }
         val shareDirectory = findViewById<EditText>(R.id.share_folder).apply {
-            setText(saved?.shareDirectory.orEmpty().ifEmpty { ShareFolders.DEFAULT })
+            setText(saved?.shareDirectory.orEmpty().ifEmpty { getString(R.string.default_share_folder) })
         }
         val status = findViewById<TextView>(R.id.status).apply {
             setText(if (saved == null) R.string.not_configured else R.string.configured)
@@ -139,7 +138,7 @@ class SettingsActivity : Activity() {
                     password.text.clear()
                     passwordHelp.setText(R.string.password_help)
                     source.text.clear()
-                    shareDirectory.setText(ShareFolders.DEFAULT)
+                    shareDirectory.setText(R.string.default_share_folder)
                     status.text = getString(R.string.forgotten)
                 }.show()
         }

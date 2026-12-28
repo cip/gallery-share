@@ -1,4 +1,5 @@
 <resources>
+    <string name="default_share_folder" translatable="false">/GalleryShareTest/Test</string>
     <string name="app_name" translatable="false">Gallery Share Test</string>
     <color name="icon_background">#546E7A</color>
 </resources>

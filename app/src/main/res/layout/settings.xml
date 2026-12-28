@@ -138,7 +138,7 @@
             android:id="@id/share_folder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="@string/hint_share"
+            android:hint="@string/default_share_folder"
             android:importantForAutofill="no"
             android:inputType="text"
             android:maxLines="1" />
