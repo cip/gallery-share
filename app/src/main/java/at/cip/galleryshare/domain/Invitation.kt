@@ -136,47 +136,28 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         private val BROKEN = Regex("[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]")
 
         /**
-         * Suggestion for photos taken from [first] to [last]: a holiday that covers all of them, or a short
-         * numeric date. Slashes are not possible in folder names.
+         * Suggestion for photos taken from [first] to [last]: a holiday that covers all of them, named in
+         * every language, or an ISO date. The end of a range leaves out what it shares with the start.
          */
-        fun defaultTitle(language: Language, first: LocalDate, last: LocalDate = first): String {
-            holiday(language, first, last)?.let { return it }
-            fun LocalDate.text(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, Locale.ROOT))
-            val sameYear = first.year == last.year
-            val sameMonth = sameYear && first.month == last.month
-            return when (language) {
-                Language.GERMAN -> "Fotos " + when {
-                    first == last -> ""
-                    sameMonth -> first.text("d.") + "–"
-                    sameYear -> first.text("d.M.") + "–"
-                    else -> first.text("d.M.yyyy") + "–"
-                } + last.text("d.M.yyyy")
-                Language.SPANISH -> "Fotos " + when {
-                    first == last -> ""
-                    sameMonth -> first.text("d") + " al "
-                    sameYear -> first.text("d-M") + " al "
-                    else -> first.text("d-M-yyyy") + " al "
-                } + last.text("d-M-yyyy")
-                Language.ENGLISH -> "Photos " + if (first == last) "$first" else "$first to $last"
+        fun defaultTitle(languages: List<Language>, first: LocalDate, last: LocalDate = first): String {
+            val christmas = LocalDate.of(first.year, 12, 24)
+            val newYear = LocalDate.of(first.year, 12, 31)
+            fun holiday(german: String, spanish: String, english: String) = languages.joinToString(" · ") {
+                when (it) {
+                    Language.GERMAN -> german
+                    Language.SPANISH -> spanish
+                    Language.ENGLISH -> english
+                }
+            } + " ${first.year}"
+            if (first >= christmas && last <= christmas.plusDays(2)) return holiday("Weihnachten", "Navidad", "Christmas")
+            if (first >= newYear && last <= newYear.plusDays(1)) return holiday("Silvester", "Nochevieja", "New Year's Eve")
+            val end = when {
+                first == last -> ""
+                first.year != last.year -> " – $last"
+                first.month != last.month -> " – " + last.toString().substring(5)
+                else -> " – " + last.toString().substring(8)
             }
-        }
-
-        private fun holiday(language: Language, first: LocalDate, last: LocalDate): String? {
-            val year = first.year
-            fun within(from: LocalDate, to: LocalDate) = first >= from && last <= to
-            return when {
-                within(LocalDate.of(year, 12, 24), LocalDate.of(year, 12, 26)) -> when (language) {
-                    Language.GERMAN -> "Weihnachten"
-                    Language.SPANISH -> "Navidad"
-                    Language.ENGLISH -> "Christmas"
-                }
-                within(LocalDate.of(year, 12, 31), LocalDate.of(year + 1, 1, 1)) -> when (language) {
-                    Language.GERMAN -> "Silvester"
-                    Language.SPANISH -> "Nochevieja"
-                    Language.ENGLISH -> "New Year's Eve"
-                }
-                else -> return null
-            } + " $year"
+            return (if (languages.first() == Language.ENGLISH) "Photos " else "Fotos ") + first + end
         }
 
         /** The title is also a folder name, so characters that servers or ZIP tools reject become spaces. */

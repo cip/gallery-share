@@ -120,7 +120,7 @@ class ShareActivity : Activity() {
         show(getString(R.string.link_explainer), R.string.create_link, ::createAndSend)
     }
 
-    /** Duration and languages keep the last choice. The title follows the first language until it is edited. */
+    /** Duration and languages keep the last choice. The title follows the languages until it is edited. */
     private fun showOptions() {
         val stored = getSharedPreferences("share_options", MODE_PRIVATE)
         val app = Language.of(resources.configuration.locales[0].language) ?: Language.ENGLISH
@@ -164,7 +164,7 @@ class ShareActivity : Activity() {
         val field = findViewById<EditText>(R.id.share_title)
         val current = field.text.toString()
         if (current.isNotEmpty() && current != suggestedTitle) return
-        suggestedTitle = Invitation.defaultTitle(languages().first(), days.min(), days.max())
+        suggestedTitle = Invitation.defaultTitle(languages(), days.min(), days.max())
         field.setText(suggestedTitle)
     }
 
@@ -180,7 +180,7 @@ class ShareActivity : Activity() {
             .putBoolean("credit", findViewById<CheckBox>(R.id.credit).isChecked)
             .putString("languages", languages.joinToString(",") { it.code }).apply()
         val title = Invitation.cleanTitle(findViewById<EditText>(R.id.share_title).text.toString())
-            .ifEmpty { Invitation.defaultTitle(languages.first(), this.days.min(), this.days.max()) }
+            .ifEmpty { Invitation.defaultTitle(languages, this.days.min(), this.days.max()) }
         return Invitation(title, if (days == 0) null else today.plusDays(days.toLong()), languages)
     }
 

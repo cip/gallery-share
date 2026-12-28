@@ -47,23 +47,23 @@ class InvitationTest {
     }
 
     @Test fun suggestedTitlesCoverDaysRangesAndHolidays() {
-        fun titles(first: String, last: String = first) =
-            Language.entries.map { Invitation.defaultTitle(it, LocalDate.parse(first), LocalDate.parse(last)) }
+        val both = listOf(Language.GERMAN, Language.SPANISH)
+        fun title(first: String, last: String = first, languages: List<Language> = both) =
+            Invitation.defaultTitle(languages, LocalDate.parse(first), LocalDate.parse(last))
         val cases = listOf(
-            titles("2026-12-28") to listOf("Fotos 28.12.2026", "Fotos 28-12-2026", "Photos 2026-12-28"),
-            titles("2026-12-23", "2026-12-26") to
-                listOf("Fotos 23.–26.12.2026", "Fotos 23 al 26-12-2026", "Photos 2026-12-23 to 2026-12-26"),
-            titles("2026-11-28", "2026-12-03") to
-                listOf("Fotos 28.11.–3.12.2026", "Fotos 28-11 al 3-12-2026", "Photos 2026-11-28 to 2026-12-03"),
-            titles("2026-12-30", "2027-01-02") to
-                listOf("Fotos 30.12.2026–2.1.2027", "Fotos 30-12-2026 al 2-1-2027", "Photos 2026-12-30 to 2027-01-02"),
-            titles("2026-12-24", "2026-12-26") to listOf("Weihnachten 2026", "Navidad 2026", "Christmas 2026"),
-            titles("2026-12-31", "2027-01-01") to listOf("Silvester 2026", "Nochevieja 2026", "New Year's Eve 2026")
+            title("2026-12-28") to "Fotos 2026-12-28",
+            title("2026-12-28", languages = listOf(Language.ENGLISH)) to "Photos 2026-12-28",
+            title("2026-12-23", "2026-12-26") to "Fotos 2026-12-23 – 26",
+            title("2026-11-28", "2026-12-03") to "Fotos 2026-11-28 – 12-03",
+            title("2026-12-30", "2027-01-02") to "Fotos 2026-12-30 – 2027-01-02",
+            title("2027-01-01") to "Fotos 2027-01-01",
+            title("2026-12-24", "2026-12-26") to "Weihnachten · Navidad 2026",
+            title("2026-12-25", languages = listOf(Language.SPANISH)) to "Navidad 2026",
+            title("2026-12-31", "2027-01-01", Language.entries) to "Silvester · Nochevieja · New Year's Eve 2026"
         )
         for ((actual, expected) in cases) {
             assertEquals(expected, actual)
-            assertEquals(expected, expected.map(Invitation::cleanTitle))
+            assertEquals(expected, Invitation.cleanTitle(expected))
         }
-        assertEquals("Fotos 1.1.2027", titles("2027-01-01").first())
     }
 }
