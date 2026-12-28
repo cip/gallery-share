@@ -1,5 +1,4 @@
 <resources>
-    <string name="stopping">Wird nach dem aktuellen Schritt beendet…</string>
     <string name="installed_version">Version %1$s (%2$d)</string>
     <string name="password">Nextcloud-App-Passwort</string>
     <string name="keep_password">Leer lassen, um das gespeicherte Passwort zu behalten</string>
@@ -9,7 +8,6 @@
     <string name="reselect">%1$d Foto(s) konnten nicht gelesen werden. Wähle sie in der Galerie erneut aus.</string>
     <string name="unsupported">Es wurden keine passenden Bilder übergeben.</string>
     <string name="share_setup">Hier legt die App für jeden Link Kopien ab. Deine Fotoordner liest sie nur und ändert dort nichts.</string>
-    <string name="share_folder">Share-Ordner außerhalb deiner Fotoordner, z. B. /GalleryShare</string>
     <string name="save_failed">Deine Eingaben sind in Ordnung, konnten auf diesem Gerät aber nicht sicher gespeichert werden. Versuche es erneut.</string>
     <string name="create_link">Link erstellen</string>
     <string name="link_copying">Foto %1$d von %2$d wird in Nextcloud kopiert…</string>
@@ -32,7 +30,6 @@
     <string name="link_network">Nextcloud hat nicht wie erwartet geantwortet. Tippe erneut auf „Link erstellen“, um sicher fortzufahren.</string>
     <string name="link_cancelled">Abgebrochen. In deinem Share-Ordner können Kopien liegen. Tippe auf „Link erstellen“, um fortzufahren.</string>
     <string name="username">Nextcloud-Benutzername oder E-Mail</string>
-    <string name="source_folders">Fotoordner, einer pro Zeile, z. B. /Fotos. Unterordner sind eingeschlossen.</string>
     <string name="connection_checking">Wird geprüft…</string>
     <string name="saved">Gespeichert.</string>
     <string name="input_server_missing">Gib deine Nextcloud-Adresse ein, z. B. cloud.example.org.</string>
@@ -112,4 +109,14 @@
         <item quantity="one">%1$d Foto teilen</item>
         <item quantity="other">%1$d Fotos teilen</item>
     </plurals>
+    <string name="section_connection">Verbindung</string>
+    <string name="section_folders">Ordner</string>
+    <string name="label_server">Nextcloud-Adresse</string>
+    <string name="label_source">Fotoordner</string>
+    <string name="hint_source">/Fotos</string>
+    <string name="source_folders">Einer pro Zeile. Unterordner sind eingeschlossen.</string>
+    <string name="password_help">Erstellst du in Nextcloud unter „Persönliche Einstellungen“, „Sicherheit“.</string>
+    <string name="send">Senden</string>
+    <string name="copy">Kopieren</string>
+    <string name="stopping">Wird beendet…</string>
 </resources>

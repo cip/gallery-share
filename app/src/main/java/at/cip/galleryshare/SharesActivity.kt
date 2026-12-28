@@ -5,15 +5,19 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.widget.Button
+import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
+import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.ShareFailure
 import at.cip.galleryshare.data.ShareManager
 import at.cip.galleryshare.data.ShareManager.Result
+import at.cip.galleryshare.data.SharePreview
 import at.cip.galleryshare.data.ShareRecord
 import java.text.DateFormat
 import java.util.Date
@@ -22,6 +26,8 @@ import java.util.concurrent.Executors
 /** Links created by this app, with send, copy and confirmed removal. */
 class SharesActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private val previewWorker = Executors.newSingleThreadExecutor()
+    private val previews = mutableMapOf<String, Bitmap>()
     private lateinit var status: TextView
     private lateinit var rows: LinearLayout
     private var dialog: AlertDialog? = null
@@ -29,32 +35,22 @@ class SharesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (24 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
-        layout.addView(TextView(this).apply {
-            setText(R.string.my_links)
-            textSize = 23f
-        })
-        status = TextView(this).apply { accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE }
-        rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        layout.addView(status)
-        layout.addView(rows)
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
+        setContentView(R.layout.links)
+        status = findViewById(R.id.status)
+        rows = findViewById(R.id.rows)
         run { refresh("") }
     }
 
     /** Loads records on the worker, then shows [message] and the current list. */
     private fun refresh(message: String) {
         val store = SecureConnectionStore(this)
-        val overview = store.load()?.let { ShareManager(it, store.journal()).overview() }
+        val settings = store.load()
+        val overview = settings?.let { ShareManager(it, store.journal()).overview() }
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             busy = false
             rows.removeAllViews()
-            overview?.items?.forEach { addRow(it) }
+            overview?.items?.forEach { addRow(it, settings) }
             status.text = listOfNotNull(
                 message.takeIf { it.isNotEmpty() },
                 getString(R.string.setup_needed_links).takeIf { overview == null },
@@ -64,35 +60,45 @@ class SharesActivity : Activity() {
         }
     }
 
-    private fun addRow(item: ShareManager.Item) {
+    private fun addRow(item: ShareManager.Item, settings: NextcloudSettings) {
         val record = item.record
-        rows.addView(TextView(this).apply {
-            text = title(record)
-            textSize = 18f
-            setPadding(0, (20 * resources.displayMetrics.density).toInt(), 0, 0)
-        })
-        rows.addView(TextView(this).apply {
-            val names = record.files?.keys?.sorted().orEmpty()
-            text = listOfNotNull(
-                getString(R.string.unfinished_link).takeIf { !record.linkAttempted },
-                names.take(3).joinToString().takeIf { it.isNotEmpty() }?.let { if (names.size > 3) "$it…" else it }
-            ).joinToString("\n")
-        })
-        if (record.linkAttempted) {
-            addButton(R.string.send_link) { withLink(item) { link ->
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, link), getString(R.string.send_link)))
-            } }
-            addButton(R.string.copy_link) { withLink(item) { link ->
-                getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
-                status.setText(R.string.link_copied)
-            } }
+        val row = layoutInflater.inflate(R.layout.link_row, rows, false)
+        rows.addView(row)
+        row.findViewById<TextView>(R.id.title).text = title(record)
+        val names = record.files?.keys?.sorted().orEmpty().joinToString()
+        row.findViewById<TextView>(R.id.names).text = if (record.linkAttempted) names else getString(R.string.unfinished_link)
+        fun button(id: Int, visible: Boolean, action: () -> Unit) = row.findViewById<View>(id).run {
+            visibility = if (visible) View.VISIBLE else View.GONE
+            setOnClickListener { if (!busy) action() }
         }
-        addButton(R.string.remove_link) {
+        button(R.id.send, record.linkAttempted) { withLink(item) { link ->
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, link), getString(R.string.send_link)))
+        } }
+        button(R.id.copy, record.linkAttempted) { withLink(item) { link ->
+            getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
+            status.setText(R.string.link_copied)
+        } }
+        button(R.id.remove, true) {
             dialog = AlertDialog.Builder(this).setTitle(title(record)).setMessage(R.string.confirm_remove)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.remove_link) { _, _ -> remove(item) }.show()
+        }
+        showPreview(row.findViewById(R.id.preview), item, settings)
+    }
+
+    /** Previews stay in memory only. Without one, the tile stays empty. */
+    private fun showPreview(image: ImageView, item: ShareManager.Item, settings: NextcloudSettings) {
+        image.clipToOutline = true
+        previews[item.id]?.let { return image.setImageBitmap(it) }
+        previewWorker.execute {
+            val data = SharePreview(settings).load(item.record) ?: return@execute
+            val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size) ?: return@execute
+            runOnUiThread {
+                previews[item.id] = bitmap
+                image.setImageBitmap(bitmap)
+            }
         }
     }
 
@@ -101,11 +107,6 @@ class SharesActivity : Activity() {
             ?: record.folder.removePrefix("Photos ").take(10)
         return if (record.files == null) date else resources.getQuantityString(R.plurals.link_title, record.files.size, date, record.files.size)
     }
-
-    private fun addButton(label: Int, action: () -> Unit) = rows.addView(Button(this).apply {
-        setText(label)
-        setOnClickListener { if (!busy) action() }
-    })
 
     private fun withLink(item: ShareManager.Item, use: (String) -> Unit) {
         status.setText(R.string.checking_link)
@@ -155,6 +156,7 @@ class SharesActivity : Activity() {
         dialog?.dismiss()
         // Let a started removal finish. Its record stays until the server confirms it.
         worker.shutdown()
+        previewWorker.shutdownNow()
         super.onDestroy()
     }
 }
