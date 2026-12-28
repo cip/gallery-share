@@ -34,8 +34,7 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         return listOfNotNull(
             (listOf("$title (${count(photos)})") + languages.map(::notice)).joinToString("\n"),
             label("Ansehen", "Ver", "View") + "\n" + link,
-            (label("Alle herunterladen (ZIP)", "Descargar todas (ZIP)", "Download all (ZIP)") + "\n$link/download")
-                .takeIf { photos > 1 },
+            label("Alle herunterladen (ZIP)", "Descargar todas (ZIP)", "Download all (ZIP)") + "\n$link/download",
             when (languages.first()) {
                 Language.GERMAN -> "Geteilt mit Gallery Share:"
                 Language.SPANISH -> "Compartido con Gallery Share:"
