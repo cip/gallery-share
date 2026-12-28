@@ -2,8 +2,8 @@ package at.cip.galleryshare
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -30,7 +30,7 @@ class SettingsActivity : Activity() {
         @Suppress("DEPRECATION")
         val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         findViewById<TextView>(R.id.version).text = getString(R.string.installed_version, info.versionName, code)
-        findViewById<Button>(R.id.links).setOnClickListener { startActivity(Intent(this, SharesActivity::class.java)) }
+        findViewById<View>(R.id.back).setOnClickListener { finish() }
         val server = findViewById<EditText>(R.id.server).apply { setText(saved?.server.orEmpty()) }
         val user = findViewById<EditText>(R.id.user).apply { setText(saved?.username.orEmpty()) }
         val password = findViewById<EditText>(R.id.password)

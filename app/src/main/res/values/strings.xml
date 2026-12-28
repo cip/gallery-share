@@ -136,4 +136,20 @@
         <item quantity="other">%1$d videos</item>
     </plurals>
     <string name="photos_and_videos">%1$s and %2$s</string>
+    <string name="select">Select</string>
+    <string name="select_all">All</string>
+    <string name="select_none">None</string>
+    <string name="cancel_selection">End selection</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="confirm_remove_several">These links stop working for everyone. Their copies in your share folder are deleted. Your originals stay unchanged.</string>
+    <string name="removing_links">Removing link %1$d of %2$d…</string>
+    <string name="links_removed">%1$d of %2$d links removed. Your originals are unchanged.</string>
+    <string name="not_all_removed">Not everything was removed</string>
+    <string name="not_tried">Not tried, because Nextcloud could not be used.</string>
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <plurals name="remove_links">
+        <item quantity="one">Remove %1$d link?</item>
+        <item quantity="other">Remove %1$d links?</item>
+    </plurals>
 </resources>

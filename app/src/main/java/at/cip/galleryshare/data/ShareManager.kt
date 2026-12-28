@@ -78,6 +78,22 @@ class ShareManager(
         Result.Removed
     }
 
+    /**
+     * Removes one share after another with the same checks as [remove]. Stops as soon as the server cannot
+     * be used at all, so ids that were not tried are missing in the result.
+     */
+    fun removeAll(ids: List<String>, onStep: (Int) -> Unit = {}): Map<String, Result> {
+        val results = linkedMapOf<String, Result>()
+        for ((index, id) in ids.withIndex()) {
+            onStep(index)
+            val result = remove(id)
+            results[id] = result
+            // Further attempts would fail too, and rejected sign-ins make the server block this device.
+            if (result is Result.Failed && result.reason in UNUSABLE) break
+        }
+        return results
+    }
+
     private fun locked(id: String, action: (ShareRecord, ShareClient) -> Result): Result =
         synchronized(LinkPublisher.LOCK) {
             try {
@@ -94,4 +110,9 @@ class ShareManager(
                 Result.Failed(shareFailure(error), failureDetail(error))
             }
         }
+
+    private companion object {
+        val UNUSABLE = setOf(ShareFailure.SIGN_IN, ShareFailure.OFFLINE, ShareFailure.CERTIFICATE,
+            ShareFailure.NOT_NEXTCLOUD, ShareFailure.UNAVAILABLE)
+    }
 }

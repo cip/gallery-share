@@ -41,7 +41,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     val rootFiles = mutableMapOf<String, String>()
     var beforeCopy: () -> Unit = {}
 
-    enum class Fault { NONE, DROP_REQUEST, DROP_RESPONSE, SERVER_ERROR }
+    enum class Fault { NONE, DROP_REQUEST, DROP_RESPONSE, SERVER_ERROR, UNAVAILABLE }
     var fault: (Request) -> Fault = { Fault.NONE }
 
     private fun etag(content: String) = "\"${content.hashCode()}\""
@@ -56,7 +56,11 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
         if (request.method == "COPY" && copyDuration > minOf(java.time.Duration.ofMillis(chain.readTimeoutMillis().toLong()),
                 java.time.Duration.ofNanos(chain.call().timeout().timeoutNanos()))) throw java.net.SocketTimeoutException("timeout")
         if (fault == Fault.DROP_REQUEST) throw IOException("request lost")
-        val (code, body, etag) = if (fault == Fault.SERVER_ERROR) Triple(500, "", null) else handle(request)
+        val (code, body, etag) = when (fault) {
+            Fault.SERVER_ERROR -> Triple(500, "", null)
+            Fault.UNAVAILABLE -> Triple(503, "", null)
+            else -> handle(request)
+        }
         if (fault == Fault.DROP_RESPONSE) throw IOException("response lost")
         return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("fixture")
             .apply { if (etag != null) header("ETag", etag) }.body(body.toResponseBody()).build()
@@ -387,6 +391,35 @@ class LinkPublisherTest {
         cloud.copies.remove("$folder/mine.jpg")
         assertEquals(ShareManager.Result.Removed, manager().remove(item.id))
         assertTrue(jobs.isEmpty())
+    }
+
+    @Test fun removingSeveralKeepsTheOthersAndReportsEachResult() {
+        val before = cloud.sources.toMap()
+        for (count in 1..3) publisher().publish(photos.take(count).also { cloud.expected = it.map(LinkPublisher.Photo::name).toSet() })
+        val (kept, changed, plain) = (1..3).map { count -> manager().overview().items.single { it.record.photos!!.size == count }.id }
+        cloud.copies["/Test/Shares/${ShareRecord.decode(jobs.getValue(changed)).folder}/mine.jpg"] = "mine"
+        val steps = mutableListOf<Int>()
+        val results = manager().removeAll(listOf(changed, plain), steps::add)
+        assertEquals(mapOf(changed to ShareManager.Result.FolderKept, plain to ShareManager.Result.Removed), results)
+        assertEquals(listOf(0, 1), steps)
+        assertEquals(setOf(kept, changed), jobs.keys)
+        assertTrue(manager().link(kept) is ShareManager.Result.Link)
+        assertEquals(before, cloud.sources)
+    }
+
+    @Test fun removingSeveralStopsWhenTheServerIsUnusable() {
+        for (count in 1..3) publisher().publish(photos.take(count).also { cloud.expected = it.map(LinkPublisher.Photo::name).toSet() })
+        val ids = manager().overview().items.map { it.id }
+        cloud.fault = { FakeNextcloud.Fault.UNAVAILABLE }
+        val results = manager().removeAll(ids)
+        assertEquals(mapOf(ids.first() to ShareManager.Result.Failed(ShareFailure.UNAVAILABLE)), results)
+        // Other errors concern one share only, so the rest is still tried.
+        cloud.fault = { FakeNextcloud.Fault.SERVER_ERROR }
+        assertEquals(ids, manager().removeAll(ids).keys.toList())
+        assertEquals(3, jobs.size)
+        cloud.fault = { FakeNextcloud.Fault.NONE }
+        assertTrue(manager().removeAll(ids).values.all { it == ShareManager.Result.Removed })
+        assertTrue(jobs.isEmpty() && cloud.links.isEmpty() && cloud.copies.isEmpty())
     }
 
     @Test fun linksOfMovedOrRenamedFoldersAreStillRevoked() {
