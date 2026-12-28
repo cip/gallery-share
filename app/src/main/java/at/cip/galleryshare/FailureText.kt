@@ -3,7 +3,7 @@ package at.cip.galleryshare
 import android.content.Context
 import at.cip.galleryshare.data.ShareFailure
 
-/** One explanation per cause, shared by setup, photo checks and link creation. */
+/** One explanation per cause, shared by setup, file checks and link creation. */
 internal fun ShareFailure.text(): Int = when (this) {
     ShareFailure.SETUP -> R.string.link_setup
     ShareFailure.SIGN_IN -> R.string.failure_sign_in

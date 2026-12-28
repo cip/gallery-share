@@ -23,7 +23,7 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
      * Text for the messenger. The page comes first, because messengers preview the first link. Nextcloud
      * offers everything as one ZIP file below "/download". [credit] adds a link to this app.
      */
-    fun message(photos: Int, link: String, credit: Boolean = false): String {
+    fun message(media: MediaCount, link: String, credit: Boolean = false): String {
         fun label(german: String, spanish: String, english: String) = languages.joinToString(" / ", postfix = ":") {
             when (it) {
                 Language.GERMAN -> german
@@ -32,9 +32,9 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
             }
         }
         return listOfNotNull(
-            (listOf("$title (${count(photos)})") + languages.map(::notice)).joinToString("\n"),
+            (listOf("$title (${count(languages.first(), media)})") + languages.map(::notice)).joinToString("\n"),
             label("Ansehen", "Ver", "View") + "\n" + link,
-            label("Alle herunterladen (ZIP)", "Descargar todas (ZIP)", "Download all (ZIP)") + "\n$link/download",
+            label("Alle herunterladen (ZIP)", if (media.videos == 0) "Descargar todas (ZIP)" else "Descargar todo (ZIP)", "Download all (ZIP)") + "\n$link/download",
             when (languages.first()) {
                 Language.GERMAN -> "Geteilt mit Gallery Share:"
                 Language.SPANISH -> "Compartido con Gallery Share:"
@@ -44,18 +44,24 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
     }
 
     /**
-     * Nextcloud shows this file above the photos. On phones it cuts off long lines and indents lists,
+     * Nextcloud shows this file above the files. On phones it cuts off long lines and indents lists,
      * so every line is short. The notices come first in every language.
      */
-    fun readme(): String = (languages.map(::shortNotice) + languages.map(::help)).joinToString("\n\n", postfix = "\n") { block ->
+    fun readme(media: MediaCount): String = (languages.map(::shortNotice) + languages.map { help(it, media) }).joinToString("\n\n", postfix = "\n") { block ->
         // Two spaces keep the line break in Markdown.
         block.trimIndent().trim().replace(Regex("(?<!\n)\n(?!\n)"), "  \n")
     }
 
-    private fun count(photos: Int) = when (languages.first()) {
-        Language.GERMAN -> if (photos == 1) "1 Foto" else "$photos Fotos"
-        Language.SPANISH -> if (photos == 1) "1 foto" else "$photos fotos"
-        Language.ENGLISH -> if (photos == 1) "1 photo" else "$photos photos"
+    private fun count(language: Language, media: MediaCount): String {
+        val (photos, videos) = when (language) {
+            Language.GERMAN -> (if (media.photos == 1) "Foto" else "Fotos") to (if (media.videos == 1) "Video" else "Videos")
+            Language.SPANISH -> (if (media.photos == 1) "foto" else "fotos") to (if (media.videos == 1) "vídeo" else "vídeos")
+            Language.ENGLISH -> (if (media.photos == 1) "photo" else "photos") to (if (media.videos == 1) "video" else "videos")
+        }
+        return listOfNotNull(
+            "${media.photos} $photos".takeIf { media.photos > 0 || media.videos == 0 },
+            "${media.videos} $videos".takeIf { media.videos > 0 }
+        ).joinToString()
     }
 
     private fun notice(language: Language): String {
@@ -83,7 +89,50 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
     }
 
     /** Follows the public page of Nextcloud 32 on a phone. */
-    private fun help(language: Language) = when (language) {
+    private fun help(language: Language, media: MediaCount) = if (media.videos == 0) photoHelp(language) else when (language) {
+        Language.GERMAN -> """
+            **Alles speichern**
+            ① Kästchen über der Liste antippen
+            ② „Herunterladen“ antippen
+            ③ ZIP-Datei öffnen
+            ④ „Entpacken“ antippen
+
+            **Nur eine Datei speichern**
+            ① ••• neben der Datei antippen
+            ② „Herunterladen“ antippen
+
+            Die Dateien sind unter „Downloads“.
+        """
+        Language.SPANISH -> """
+            **Guardar todo**
+            ① Marca la casilla sobre la lista
+            ② Toca «Descargar»
+            ③ Abre el archivo ZIP
+            ④ Toca «Extraer»
+
+            **Guardar solo un archivo**
+            ① Toca ••• junto al archivo
+            ② Toca «Descargar»
+
+            Los archivos están en «Descargas».
+        """
+        Language.ENGLISH -> """
+            **Save everything**
+            ① Tick the box above the list
+            ② Tap “Download”
+            ③ Open the ZIP file
+            ④ Tap “Extract”
+
+            **Save just one file**
+            ① Tap ••• next to the file
+            ② Tap “Download”
+
+            The files are in “Downloads”.
+        """
+    }
+
+    /** Keep this text stable: a repeated share is recognized by its unchanged contents. */
+    private fun photoHelp(language: Language) = when (language) {
         Language.GERMAN -> """
             **Alle Fotos speichern**
             ① Kästchen über der Liste antippen
@@ -132,17 +181,28 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         private val BROKEN = Regex("[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]")
 
         /**
-         * Suggestion for photos taken from [first] to [last], with ISO dates. The end of a range leaves out
+         * Suggestion for [media] taken from [first] to [last], with ISO dates. The end of a range leaves out
          * what it shares with the start.
          */
-        fun defaultTitle(language: Language, first: LocalDate, last: LocalDate = first): String {
+        fun defaultTitle(language: Language, media: MediaCount, first: LocalDate, last: LocalDate = first): String {
             val end = when {
                 first == last -> ""
                 first.year != last.year -> " – $last"
                 first.month != last.month -> " – " + last.toString().substring(5)
                 else -> " – " + last.toString().substring(8)
             }
-            return (if (language == Language.ENGLISH) "Photos " else "Fotos ") + first + end
+            val photos = if (language == Language.ENGLISH) "Photos" else "Fotos"
+            val videos = if (language == Language.SPANISH) "Vídeos" else "Videos"
+            val kind = when {
+                media.videos == 0 -> photos
+                media.photos == 0 -> videos
+                else -> when (language) {
+                    Language.GERMAN -> "Fotos und Videos"
+                    Language.SPANISH -> "Fotos y vídeos"
+                    Language.ENGLISH -> "Photos and videos"
+                }
+            }
+            return "$kind $first$end"
         }
 
         /** The title is also a folder name, so characters that servers or ZIP tools reject become spaces. */

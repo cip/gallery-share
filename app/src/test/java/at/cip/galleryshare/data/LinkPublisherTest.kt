@@ -3,6 +3,7 @@ package at.cip.galleryshare.data
 import at.cip.galleryshare.data.LinkPublisher.Outcome
 import at.cip.galleryshare.domain.Invitation
 import at.cip.galleryshare.domain.Language
+import at.cip.galleryshare.domain.MediaCount
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -28,6 +29,8 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     val links = mutableListOf<JSONObject>()
     val log = mutableListOf<String>()
     var expected = names.toSet()
+    /** The server answers a COPY only after this time, for example for a large video. */
+    var copyDuration = java.time.Duration.ZERO
     private var linkCount = 0
     var reportedPermissions = 17
     var publicStatus = 200
@@ -50,6 +53,8 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
         val request = chain.request()
         log.add(request.method)
         val fault = fault(request)
+        if (request.method == "COPY" && copyDuration > minOf(java.time.Duration.ofMillis(chain.readTimeoutMillis().toLong()),
+                java.time.Duration.ofNanos(chain.call().timeout().timeoutNanos()))) throw java.net.SocketTimeoutException("timeout")
         if (fault == Fault.DROP_REQUEST) throw IOException("request lost")
         val (code, body, etag) = if (fault == Fault.SERVER_ERROR) Triple(500, "", null) else handle(request)
         if (fault == Fault.DROP_RESPONSE) throw IOException("response lost")
@@ -189,8 +194,9 @@ class LinkPublisherTest {
         LinkPublisher.Photo(path.substringAfterLast('/'), content.length.toLong())
     }
 
-    private fun publisher(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings) = LinkPublisher(
-        settings, journal, OkHttpClient.Builder().followRedirects(false).addInterceptor(cloud).build()
+    private fun publisher(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings,
+                          http: OkHttpClient = OkHttpClient()) = LinkPublisher(
+        settings, journal, http.newBuilder().followRedirects(false).addInterceptor(cloud).build()
     ) { "Photos 2026-12-27 %016x".format(++folderCount) }
 
     private val invitation = Invitation("Oma 80", LocalDate.of(2027, 1, 27), listOf(Language.GERMAN, Language.SPANISH))
@@ -561,6 +567,37 @@ class LinkPublisherTest {
         assertEquals(1, folderCount)
     }
 
+    @Test fun photosAndVideosShareOneLinkEvenIfCopyingAVideoIsSlow() {
+        val names = listOf("IMG_1.jpg", "VID_1.mp4")
+        val cloud = FakeNextcloud(names).apply { copyDuration = java.time.Duration.ofMinutes(10) }
+        val before = cloud.sources.toMap()
+        val outcome = publisher(cloud, http = ShareClient.defaultClient).publish(photos(cloud))
+        assertTrue("$outcome", outcome is Outcome.Shared)
+        val files = cloud.files(cloud.links.single().getString("path"))
+        assertEquals(names.toSet(), files.keys - "Readme.md")
+        assertEquals(invitation.readme(MediaCount(1, 1)), files["Readme.md"])
+        assertEquals(MediaCount(1, 1), MediaCount.of(manager(cloud).overview().items.single().record.photos!!))
+        assertEquals(before, cloud.sources)
+    }
+
+    @Test fun partlyCopiedVideoIsNeverPublished() {
+        val cloud = FakeNextcloud(listOf("IMG_1.jpg", "VID_1.mp4"))
+        val before = cloud.sources.toMap()
+        cloud.fault = {
+            if (it.method == "COPY" && "VID_1" in it.url.encodedPath) FakeNextcloud.Fault.DROP_RESPONSE else FakeNextcloud.Fault.NONE
+        }
+        assertEquals(ShareFailure.NETWORK, failure(publisher(cloud).publish(photos(cloud))))
+        // The server is still writing when the user tries again.
+        val partial = cloud.copies.keys.single { it.endsWith("VID_1.mp4") }
+        cloud.copies[partial] = "con"
+        cloud.fault = { FakeNextcloud.Fault.NONE }
+        assertTrue(publisher(cloud).publish(photos(cloud)) is Outcome.Shared)
+        val shared = cloud.links.single().getString("path")
+        assertNotEquals(partial.substringBeforeLast('/'), shared)
+        assertEquals(before.getValue("/Test/Photos/VID_1.mp4"), cloud.files(shared)["VID_1.mp4"])
+        assertEquals(before, cloud.sources)
+    }
+
     @Test fun interruptedAtCopy17Of25ResumesInTheSameFolder() {
         val cloud = FakeNextcloud((1..25).map { "IMG_$it.jpg" })
         var copies = 0
@@ -591,7 +628,7 @@ class LinkPublisherTest {
             assertTrue("seed $seed: $outcome", outcome is Outcome.Shared)
             assertEquals("seed $seed", before, cloud.sources)
             for (link in cloud.links) {
-                assertEquals("seed $seed", before.mapKeys { it.key.substringAfterLast('/') } + ("Readme.md" to invitation.readme()),
+                assertEquals("seed $seed", before.mapKeys { it.key.substringAfterLast('/') } + ("Readme.md" to invitation.readme(MediaCount.of(names))),
                     cloud.files(link.getString("path")))
             }
         }

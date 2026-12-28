@@ -33,16 +33,18 @@ import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SelectedImageName
 import at.cip.galleryshare.domain.Invitation
 import at.cip.galleryshare.domain.Language
+import at.cip.galleryshare.domain.MediaCount
 import at.cip.galleryshare.domain.SelectionSession
 import at.cip.galleryshare.domain.Stage
 import java.time.LocalDate
 import java.util.concurrent.Executors
 
-/** Receives photos from a gallery and shows a sheet above it to create and send one link. */
+/** Receives photos and videos from a gallery and shows a sheet above it to create and send one link. */
 class ShareActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val thumbnails = Executors.newSingleThreadExecutor()
     private lateinit var uris: List<Uri>
+    private lateinit var media: MediaCount
     private lateinit var options: View
     private var suggestedTitle = ""
     private var days = listOf(LocalDate.now())
@@ -62,16 +64,17 @@ class ShareActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        uris = selectedUris(intent)
+        val selection = selection(intent)
+        uris = selection.keys.toList()
+        media = selection.values.count { it }.let { MediaCount(uris.size - it, it) }
         setContentView(R.layout.share_sheet)
         options = findViewById(R.id.options)
         message = findViewById(R.id.message)
         progress = findViewById(R.id.progress)
         primary = findViewById(R.id.primary)
         secondary = findViewById(R.id.secondary)
-        val count = SelectionSession.from(uris.map(Uri::toString)).photoIds.size
-        findViewById<TextView>(R.id.title).text = if (count == 0) getString(R.string.app_name)
-            else resources.getQuantityString(R.plurals.share_title, count, count)
+        findViewById<TextView>(R.id.title).text = if (uris.isEmpty()) getString(R.string.app_name)
+            else getString(R.string.share_title, media.text(this))
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
         // An accidental tap beside the sheet must not interrupt copying.
         val outside = findViewById<View>(R.id.outside)
@@ -91,7 +94,7 @@ class ShareActivity : Activity() {
         showOptions()
         findDates()
         showThumbnails()
-        if (count == 0) {
+        if (uris.isEmpty()) {
             options.visibility = View.GONE
             show(getString(R.string.unsupported))
         } else showStart()
@@ -149,7 +152,7 @@ class ShareActivity : Activity() {
         return Language.entries.filterIndexed { index, _ -> (row.getChildAt(index) as CheckBox).isChecked }
     }
 
-    /** Suggests a title from the days the photos were taken. Without any date, today stays. */
+    /** Suggests a title from the days the files were taken. Without any date, today stays. */
     private fun findDates() = thumbnails.execute {
         val found = uris.asSequence().takeWhile { !Thread.currentThread().isInterrupted }
             .mapNotNull { PhotoDate.day(contentResolver, it) }.toList()
@@ -164,7 +167,7 @@ class ShareActivity : Activity() {
         val field = findViewById<EditText>(R.id.share_title)
         val current = field.text.toString()
         if (current.isNotEmpty() && current != suggestedTitle) return
-        suggestedTitle = Invitation.defaultTitle(languages().first(), days.min(), days.max())
+        suggestedTitle = Invitation.defaultTitle(languages().first(), media, days.min(), days.max())
         field.setText(suggestedTitle)
     }
 
@@ -180,7 +183,7 @@ class ShareActivity : Activity() {
             .putBoolean("credit", findViewById<CheckBox>(R.id.credit).isChecked)
             .putString("languages", languages.joinToString(",") { it.code }).apply()
         val title = Invitation.cleanTitle(findViewById<EditText>(R.id.share_title).text.toString())
-            .ifEmpty { Invitation.defaultTitle(languages.first(), this.days.min(), this.days.max()) }
+            .ifEmpty { Invitation.defaultTitle(languages.first(), media, this.days.min(), this.days.max()) }
         return Invitation(title, if (days == 0) null else today.plusDays(days.toLong()), languages)
     }
 
@@ -239,7 +242,7 @@ class ShareActivity : Activity() {
                     return@runOnUiThread
                 }
                 findViewById<TextView>(R.id.title).text = invitation.title
-                show(text, R.string.send_with_text, { send(invitation.message(uris.size, link, creditEnabled())) },
+                show(text, R.string.send_with_text, { send(invitation.message(media, link, creditEnabled())) },
                     R.string.send_only_link, { send(link) }, R.string.copy_link, {
                         getSystemService(ClipboardManager::class.java)
                             .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
@@ -279,7 +282,7 @@ class ShareActivity : Activity() {
             }
             add(image)
             thumbnails.execute {
-                // Only decoration: a photo without a preview keeps its empty tile.
+                // Only decoration: a file without a preview keeps its empty tile.
                 val bitmap = runCatching { thumbnail(uri, size) }.getOrNull() ?: return@execute
                 runOnUiThread { image.setImageBitmap(bitmap) }
             }
@@ -332,7 +335,7 @@ class ShareActivity : Activity() {
         publisher = null
         return when (outcome) {
             is LinkPublisher.Outcome.Shared -> listOfNotNull(
-                resources.getQuantityString(R.plurals.link_ready, outcome.count, outcome.count),
+                getString(R.string.link_ready, media.text(this)),
                 invitation.until?.let { getString(R.string.online_until, it) }
                     ?: outcome.link.expires?.let { getString(R.string.link_expires, it) }
             ).joinToString("\n") to outcome.link.url
@@ -358,9 +361,22 @@ class ShareActivity : Activity() {
         super.onDestroy()
     }
 
+    /**
+     * Selected files and whether each is a video. Galleries send mixed selections with a wildcard type.
+     * Then every file must be a photo or video, because leaving some out silently would share
+     * an incomplete set.
+     */
+    private fun selection(input: Intent?): Map<Uri, Boolean> {
+        val declared = input?.type ?: return emptyMap()
+        return selectedUris(input).associateWith { uri ->
+            val type = if (declared.startsWith("*/")) contentResolver.getType(uri).orEmpty() else declared
+            if (!type.startsWith("image/") && !type.startsWith("video/")) return emptyMap()
+            type.startsWith("video/")
+        }
+    }
+
     @Suppress("DEPRECATION")
-    private fun selectedUris(input: Intent?): List<Uri> {
-        if (input?.type?.startsWith("image/") != true) return emptyList()
+    private fun selectedUris(input: Intent): List<Uri> {
         val result: List<*> = when (input.action) {
             Intent.ACTION_SEND -> listOfNotNull(input.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM))
             Intent.ACTION_SEND_MULTIPLE -> {
@@ -372,7 +388,7 @@ class ShareActivity : Activity() {
             val clip = input.clipData ?: return emptyList()
             (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
         }
-        return streams.filter { it.scheme == "content" }.distinct()
+        return SelectionSession.from(streams.map(Uri::toString)).photoIds.map(Uri::parse)
     }
 
     private companion object {

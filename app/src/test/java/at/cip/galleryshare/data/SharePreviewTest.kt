@@ -34,6 +34,12 @@ class SharePreviewTest {
         assertEquals("/Old/${record.folder}/a b.jpg", requests.single().url.queryParameter("file"))
     }
 
+    @Test fun photosArePreferredOverVideos() {
+        preview().load(record.copy(files = mapOf("a.mp4" to 1L, "b.jpg" to 2L)))
+        preview().load(record.copy(files = mapOf("b.mp4" to 1L, "a.mp4" to 2L)))
+        assertEquals(listOf("b.jpg", "a.mp4"), requests.map { it.url.queryParameter("file")!!.substringAfterLast('/') })
+    }
+
     @Test fun missingRedirectedOrOversizedPreviewsAreIgnored() {
         for (code in listOf(302, 401, 404)) assertNull(preview(code).load(record))
         assertNull(preview(size = 1024 * 1024 + 1).load(record))

@@ -30,7 +30,7 @@ Use Android-provided content URIs; do not assume direct filesystem paths or pers
 
 ## Share workflow (intended)
 
-1. Receive `ACTION_SEND_MULTIPLE` (or `ACTION_SEND`) with image content URIs.
+1. Receive `ACTION_SEND_MULTIPLE` (or `ACTION_SEND`) with image and video content URIs.
 2. Validate count and MIME types; prepare a selected-photo session with stable identity while URI permission is available.
 3. Resolve expected cloud files from configured FolderSync-like path mapping plus available metadata.
 4. Verify remote existence and identity conservatively. Distinguish found / missing / ambiguous / inaccessible.
@@ -57,7 +57,7 @@ Public link creation changes Nextcloud metadata even when source files are immut
 **S4** Cleanup only deletes folders demonstrably created by this application, never the sharing root itself.
 **S5** A public link is produced only for a complete and verified share, not for partial copies.
 **S6** Retries remain idempotent or detect collisions; no duplicate overwrite of unrelated files.
-**S7** No upload of photos or automatic FolderSync trigger in MVP.
+**S7** No upload of photos, videos or automatic FolderSync trigger in MVP.
 **S8** Uncertain mappings yield explicit ambiguity/missing results rather than silent substitution.
 
 All invariants should be enforced in the repository/adapter boundary, not only UI controls. Prefer allowlisted operations and safe path types over scattered string-based checks.

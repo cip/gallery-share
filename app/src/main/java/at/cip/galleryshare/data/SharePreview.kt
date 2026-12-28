@@ -1,5 +1,6 @@
 package at.cip.galleryshare.data
 
+import at.cip.galleryshare.domain.MediaCount
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -7,9 +8,9 @@ import java.util.concurrent.TimeUnit
 
 /** Reads a small preview of one copy in an app-owned share folder. Never requests other files or writes. */
 class SharePreview(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
-    /** Image bytes, or null if the server offers no preview. */
+    /** Image bytes, or null if the server offers no preview. Prefers a photo, because many servers have none for videos. */
     fun load(record: ShareRecord): ByteArray? = try {
-        val name = record.photos?.firstOrNull()
+        val name = record.photos?.let { all -> all.firstOrNull { !MediaCount.isVideo(it) } ?: all.firstOrNull() }
         if (name == null || !record.belongsTo(settings)) null else {
             val target = settings.copy(shareDirectory = record.destination ?: settings.shareDirectory)
             val path = ShareFolders(target).shareFile(record.folder, name)
