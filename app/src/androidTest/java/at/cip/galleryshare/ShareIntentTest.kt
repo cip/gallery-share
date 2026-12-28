@@ -30,6 +30,30 @@ class ShareIntentTest {
         }
     }
 
+    @Test fun titleFollowsTheLanguageUntilEditedAndOneLanguageStays() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, Uri.parse("content://gallery/one"))
+            setClassName(InstrumentationRegistry.getInstrumentation().targetContext, ShareActivity::class.java.name)
+        }
+        ActivityScenario.launch<ShareActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                val row = activity.findViewById<android.view.ViewGroup>(R.id.languages)
+                val (german, spanish, english) = (0..2).map { row.getChildAt(it) as android.widget.CheckBox }
+                val title = activity.findViewById<TextView>(R.id.share_title)
+                spanish.isChecked = true
+                german.isChecked = false
+                english.isChecked = false
+                assertTrue(title.text.startsWith("Fotos del "))
+                spanish.isChecked = false
+                assertTrue(spanish.isChecked)
+                title.text = "Oma 80"
+                german.isChecked = true
+                assertTrue(title.text.toString() == "Oma 80")
+            }
+        }
+    }
+
     @Test fun singleImageIsCountedOnceWithBothStreamAndClip() {
         val uri = Uri.parse("content://gallery/one")
         val intent = Intent(Intent.ACTION_SEND).apply {

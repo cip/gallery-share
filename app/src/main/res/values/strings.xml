@@ -25,7 +25,6 @@
     <string name="link_no_space">Not enough free space in Nextcloud for the copies.</string>
     <string name="link_source_changed">A photo changed in Nextcloud while copying. Try again.</string>
     <string name="link_incomplete">Not all copies are complete, so no link was created. Try again.</string>
-    <string name="link_denied">Nextcloud did not allow a public link. Check whether public links are allowed or need a password.</string>
     <string name="link_not_public">The link does not open without signing in, so it is not offered. Check its settings in Nextcloud.</string>
     <string name="link_network">Nextcloud did not respond as expected. Tap Create link again to continue safely.</string>
     <string name="link_cancelled">Stopped. Copies may remain in your share folder. Tap Create link to continue.</string>
@@ -121,4 +120,14 @@
     <string name="share_setup">The app puts copies here for each link. It only reads your photo folders and never changes them.</string>
     <string name="stopping">Stopping…</string>
     <string name="hint_server" translatable="false">https://cloud.example.org</string>
+    <string name="title_label">Title for recipients</string>
+    <string name="duration_label">Online for</string>
+    <string name="days_7">7 days</string>
+    <string name="days_30">30 days</string>
+    <string name="days_0">No limit</string>
+    <string name="language_label">Language for recipients</string>
+    <string name="online_until">Online until %1$s.</string>
+    <string name="expired">Expired. The copies are still in Nextcloud until you remove this entry.</string>
+    <string name="link_duration">Your server ends links sooner than you selected, so this one is not offered. Choose a shorter time. You can remove the link under My links.</string>
+    <string name="link_denied">Nextcloud did not allow this link. Check whether public links are allowed, need a password or may only stay online for a shorter time.</string>
 </resources>

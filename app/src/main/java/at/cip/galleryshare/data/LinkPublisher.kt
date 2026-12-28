@@ -1,6 +1,7 @@
 package at.cip.galleryshare.data
 
 import at.cip.galleryshare.domain.Event
+import at.cip.galleryshare.domain.Invitation
 import at.cip.galleryshare.domain.Match
 import at.cip.galleryshare.domain.SharingReducer
 import at.cip.galleryshare.domain.SharingState
@@ -46,18 +47,19 @@ class LinkPublisher(
         client?.cancel()
     }
 
-    fun publish(selection: List<Photo>, progress: (SharingState) -> Unit = {}): Outcome = synchronized(LOCK) {
+    fun publish(selection: List<Photo>, invitation: Invitation, progress: (SharingState) -> Unit = {}): Outcome = synchronized(LOCK) {
         try {
-            run(selection, progress)
+            run(selection, invitation, progress)
         } catch (error: Exception) {
             Outcome.Failed(if (cancelled) ShareFailure.CANCELLED else shareFailure(error), failureDetail(error))
         }
     }
 
-    private fun run(photos: List<Photo>, progress: (SharingState) -> Unit): Outcome {
+    private fun run(photos: List<Photo>, invitation: Invitation, progress: (SharingState) -> Unit): Outcome {
         if (photos.isEmpty()) throw ShareStopped(ShareFailure.EMPTY)
         if (photos.size > MAX_PHOTOS) throw ShareStopped(ShareFailure.LIMIT)
         val duplicates = photos.groupBy { ShareFolders.nfc(it.name) }.filterValues { it.size > 1 }.keys
+        if (photos.any { it.name.equals(ShareFolders.README, true) }) throw ShareStopped(ShareFailure.EMPTY)
         if (duplicates.isNotEmpty()) return Outcome.Unresolved(sameName = duplicates.toList())
         val cloud = try {
             ShareFolders(settings)
@@ -68,11 +70,15 @@ class LinkPublisher(
         client = cloud
         if (cancelled) throw ShareStopped(ShareFailure.CANCELLED)
 
-        val expected = photos.associate { ShareFolders.nfc(it.name) to it.size }
-        val id = jobId(photos)
+        val copies = photos.associate { ShareFolders.nfc(it.name) to it.size }
+        val note = invitation.readme()
+        val expected = copies + (ShareFolders.README to note.toByteArray().size.toLong())
+        // Another title, date or language is another share.
+        val id = jobId(photos, invitation)
         var job = journal.read(id)?.let(ShareRecord::decode)
         if (job?.linkAttempted == true && cloud.list(job.folder) == expected) {
             cloud.findLink(job.folder)?.let {
+                requireDuration(it, invitation)
                 cloud.requirePublic(it)
                 return Outcome.Shared(it, photos.size)
             }
@@ -104,8 +110,9 @@ class LinkPublisher(
         if (!reusable) {
             // Keep an abandoned folder in the list, because its link may still be active.
             if (job != null && (present != null || job.linkAttempted)) journal.write("old ${job.folder}", job.encode())
-            job = ShareRecord(newFolder(), false, expected, System.currentTimeMillis(),
-                settings.server, settings.username, settings.shareDirectory)
+            job = ShareRecord("${newFolder()}/${invitation.title}", false, expected, System.currentTimeMillis(),
+                settings.server, settings.username, settings.shareDirectory,
+                until = invitation.until, languages = invitation.languages)
             journal.write(id, job.encode())
             present = null
         }
@@ -116,24 +123,34 @@ class LinkPublisher(
             advance(Event.Copied(photo.key()))
         }
 
+        if (ShareFolders.README !in present.orEmpty()) cloud.writeNote(folder, note)
+
         if (cloud.list(folder) != expected) throw ShareStopped(ShareFailure.INCOMPLETE)
         photos.forEach { advance(Event.Verified(it.key())) }
         check(state.stage == Stage.PUBLISHING)
 
         val link = cloud.findLink(folder) ?: run {
             journal.write(id, job.copy(linkAttempted = true).encode())
-            cloud.createLink(folder)
+            cloud.createLink(folder, invitation.until)
             cloud.findLink(folder) ?: throw ShareStopped(ShareFailure.LINK_DENIED)
         }
         journal.write(id, job.copy(linkAttempted = true, url = link.url).encode())
+        requireDuration(link, invitation)
         cloud.requirePublic(link)
         advance(Event.Published(link.url))
         return Outcome.Shared(link, photos.size)
     }
 
-    private fun jobId(photos: List<Photo>): String {
+    /** Never promise recipients a later date than the server allows. */
+    private fun requireDuration(link: PublicLink, invitation: Invitation) {
+        val until = invitation.until ?: return
+        if (link.expires != null && link.expires <= until.toString()) throw ShareStopped(ShareFailure.DURATION)
+    }
+
+    private fun jobId(photos: List<Photo>, invitation: Invitation): String {
         val account = listOf(settings.server, settings.username, settings.shareDirectory)
-        val key = (account + photos.map(Photo::key).sorted()).joinToString("\n")
+        val key = (account + invitation.title + invitation.until.toString() + invitation.languages.map { it.code } +
+            photos.map(Photo::key).sorted()).joinToString("\n")
         return MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
@@ -142,7 +159,7 @@ class LinkPublisher(
         /** Publishing and removal must not overlap. */
         internal val LOCK = Any()
 
-        /** Recipients see this name, so it stays readable. The random part prevents collisions. */
+        /** Holds the titled folder that recipients see. The random part proves ownership. */
         private fun randomFolder(): String {
             val random = ByteArray(8).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
             return "Photos ${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())} $random"

@@ -20,6 +20,7 @@ import at.cip.galleryshare.data.ShareManager.Result
 import at.cip.galleryshare.data.SharePreview
 import at.cip.galleryshare.data.ShareRecord
 import java.text.DateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.concurrent.Executors
 
@@ -65,17 +66,25 @@ class SharesActivity : Activity() {
         val row = layoutInflater.inflate(R.layout.link_row, rows, false)
         rows.addView(row)
         row.findViewById<TextView>(R.id.title).text = title(record)
-        val names = record.files?.keys?.sorted().orEmpty().joinToString()
-        row.findViewById<TextView>(R.id.names).text = if (record.linkAttempted) names else getString(R.string.unfinished_link)
+        val expired = record.expired(LocalDate.now())
+        row.findViewById<TextView>(R.id.names).text = listOfNotNull(
+            if (record.title == null) record.photos?.joinToString() else dateAndCount(record),
+            when {
+                !record.linkAttempted -> getString(R.string.unfinished_link)
+                expired -> getString(R.string.expired)
+                else -> record.until?.let { getString(R.string.online_until, shortDate(it)) }
+            }
+        ).joinToString("\n")
         fun button(id: Int, visible: Boolean, action: () -> Unit) = row.findViewById<View>(id).run {
             visibility = if (visible) View.VISIBLE else View.GONE
             setOnClickListener { if (!busy) action() }
         }
-        button(R.id.send, record.linkAttempted) { withLink(item) { link ->
+        button(R.id.send, record.linkAttempted && !expired) { withLink(item) { link ->
+            val text = record.invitation?.message(record.photos.orEmpty().size, link) ?: link
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, link), getString(R.string.send_link)))
+                .putExtra(Intent.EXTRA_TEXT, text), getString(R.string.send_link)))
         } }
-        button(R.id.copy, record.linkAttempted) { withLink(item) { link ->
+        button(R.id.copy, record.linkAttempted && !expired) { withLink(item) { link ->
             getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
             status.setText(R.string.link_copied)
@@ -102,10 +111,13 @@ class SharesActivity : Activity() {
         }
     }
 
-    private fun title(record: ShareRecord): String {
+    private fun title(record: ShareRecord): String = record.title ?: dateAndCount(record)
+
+    private fun dateAndCount(record: ShareRecord): String {
         val date = record.created?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
             ?: record.folder.removePrefix("Photos ").take(10)
-        return if (record.files == null) date else resources.getQuantityString(R.plurals.link_title, record.files.size, date, record.files.size)
+        val count = record.photos?.size ?: return date
+        return resources.getQuantityString(R.plurals.link_title, count, date, count)
     }
 
     private fun withLink(item: ShareManager.Item, use: (String) -> Unit) {
