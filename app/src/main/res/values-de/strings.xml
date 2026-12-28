@@ -134,4 +134,20 @@
         <item quantity="other">%1$d Videos</item>
     </plurals>
     <string name="photos_and_videos">%1$s und %2$s</string>
+    <string name="select">Auswählen</string>
+    <string name="select_all">Alle</string>
+    <string name="select_none">Keine</string>
+    <string name="cancel_selection">Auswahl beenden</string>
+    <string name="selected_count">%1$d ausgewählt</string>
+    <string name="confirm_remove_several">Diese Links funktionieren dann für niemanden mehr. Ihre Kopien in deinem Share-Ordner werden gelöscht. Deine Originale bleiben unverändert.</string>
+    <string name="removing_links">Link %1$d von %2$d wird gelöscht…</string>
+    <string name="links_removed">%1$d von %2$d Links gelöscht. Deine Originale sind unverändert.</string>
+    <string name="not_all_removed">Nicht alles wurde gelöscht</string>
+    <string name="not_tried">Nicht versucht, weil Nextcloud nicht nutzbar war.</string>
+    <string name="settings">Einstellungen</string>
+    <string name="back">Zurück</string>
+    <plurals name="remove_links">
+        <item quantity="one">%1$d Link löschen?</item>
+        <item quantity="other">%1$d Links löschen?</item>
+    </plurals>
 </resources>

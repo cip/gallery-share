@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -27,7 +29,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** Links created by this app, with send, copy and confirmed removal. */
+/** Main screen: links created by this app, with send, copy and confirmed removal of one or several. */
 class SharesActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val previewWorker = Executors.newSingleThreadExecutor()
@@ -36,13 +38,84 @@ class SharesActivity : Activity() {
     private lateinit var rows: LinearLayout
     private var dialog: AlertDialog? = null
     private var busy = false
+    private var items = emptyList<ShareManager.Item>()
+    private val views = mutableMapOf<String, View>()
+    /** Selected ids, or null while not selecting. */
+    private var selection: Set<String>? = null
+    /** A removal result that arrived while the screen was hidden is shown on return. */
+    private var notice = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.links)
         status = findViewById(R.id.status)
         rows = findViewById(R.id.rows)
-        run { refresh("") }
+        findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        findViewById<View>(R.id.set_up).setOnClickListener { openSettings() }
+        findViewById<View>(R.id.cancel_selection).setOnClickListener { select(null) }
+        findViewById<View>(R.id.select).setOnClickListener {
+            if (busy) return@setOnClickListener
+            val all = items.map { it.id }.toSet()
+            select(if (selection == null || selection == all) emptySet() else all)
+        }
+        findViewById<View>(R.id.remove_selected).setOnClickListener {
+            if (!busy) confirmRemoval(items.filter { it.id in selection.orEmpty() })
+        }
+    }
+
+    /** Settings and links may have changed in the meantime. */
+    override fun onStart() {
+        super.onStart()
+        if (!busy) run { refresh(notice) }
+    }
+
+    override fun onStop() {
+        notice = ""
+        super.onStop()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION")
+        if (selection != null) select(null) else super.onBackPressed()
+    }
+
+    private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    private fun say(text: String) {
+        status.text = text
+        status.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /** Switches between the normal list and selecting. */
+    private fun select(ids: Set<String>?) {
+        selection = ids
+        fun show(id: Int, visible: Boolean) { findViewById<View>(id).visibility = if (visible) View.VISIBLE else View.GONE }
+        findViewById<TextView>(R.id.heading).text =
+            if (ids == null) getString(R.string.my_links) else getString(R.string.selected_count, ids.size)
+        show(R.id.select, items.isNotEmpty())
+        findViewById<Button>(R.id.select).setText(when {
+            ids == null -> R.string.select
+            ids.size == items.size -> R.string.select_none
+            else -> R.string.select_all
+        })
+        show(R.id.settings, ids == null)
+        show(R.id.cancel_selection, ids != null)
+        // Appears with the first selected entry.
+        show(R.id.remove_selected, !ids.isNullOrEmpty())
+        for ((id, row) in views) {
+            row.findViewById<View>(R.id.actions).visibility = if (ids == null) View.VISIBLE else View.GONE
+            row.findViewById<CheckBox>(R.id.selected).run {
+                visibility = if (ids == null) View.GONE else View.VISIBLE
+                isChecked = ids != null && id in ids
+            }
+            row.isClickable = ids != null
+        }
+    }
+
+    private fun toggle(id: String) {
+        val ids = selection.orEmpty()
+        select(if (id in ids) ids - id else ids + id)
     }
 
     /** Loads records on the worker, then shows [message] and the current list. */
@@ -54,13 +127,17 @@ class SharesActivity : Activity() {
             if (isFinishing || isDestroyed) return@runOnUiThread
             busy = false
             rows.removeAllViews()
-            overview?.items?.forEach { addRow(it, settings) }
-            status.text = listOfNotNull(
+            views.clear()
+            items = overview?.items.orEmpty()
+            items.forEach { addRow(it, settings!!) }
+            select(selection?.intersect(items.map { it.id }.toSet())?.takeIf { items.isNotEmpty() })
+            findViewById<View>(R.id.set_up).visibility = if (overview == null) View.VISIBLE else View.GONE
+            say(listOfNotNull(
                 message.takeIf { it.isNotEmpty() },
                 getString(R.string.setup_needed_links).takeIf { overview == null },
                 getString(R.string.no_links).takeIf { overview != null && overview.items.isEmpty() },
                 overview?.hidden?.takeIf { it > 0 }?.let { getString(R.string.hidden_links, it) }
-            ).joinToString("\n\n")
+            ).joinToString("\n\n"))
         }
     }
 
@@ -68,6 +145,16 @@ class SharesActivity : Activity() {
         val record = item.record
         val row = layoutInflater.inflate(R.layout.link_row, rows, false)
         rows.addView(row)
+        views[item.id] = row
+        row.setOnClickListener { toggle(item.id) }
+        row.setOnLongClickListener {
+            if (selection == null && !busy) select(setOf(item.id)) else toggle(item.id)
+            true
+        }
+        row.findViewById<View>(R.id.selected).run {
+            contentDescription = title(record)
+            setOnClickListener { toggle(item.id) }
+        }
         row.findViewById<TextView>(R.id.title).text = title(record)
         val expired = record.expired(LocalDate.now())
         row.findViewById<TextView>(R.id.names).text = listOfNotNull(
@@ -102,13 +189,9 @@ class SharesActivity : Activity() {
         share(R.id.copy) { text ->
             getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
-            status.setText(R.string.copied)
+            say(getString(R.string.copied))
         }
-        button(R.id.remove, true) {
-            dialog = AlertDialog.Builder(this).setTitle(title(record)).setMessage(R.string.confirm_remove)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.remove_link) { _, _ -> remove(item) }.show()
-        }
+        button(R.id.remove, true) { confirmRemoval(listOf(item)) }
         showPreview(row.findViewById(R.id.preview), item, settings)
     }
 
@@ -137,22 +220,62 @@ class SharesActivity : Activity() {
 
     private fun withLink(item: ShareManager.Item, use: (String) -> Unit) {
         if (busy) return
-        status.setText(R.string.checking_link)
+        say(getString(R.string.checking_link))
         run {
             val result = manager()?.link(item.id)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 busy = false
-                status.text = ""
-                if (result is Result.Link) use(result.link.url) else status.text = describe(result)
+                say("")
+                if (result is Result.Link) use(result.link.url) else say(describe(result))
             }
         }
     }
 
-    private fun remove(item: ShareManager.Item) {
+    private fun confirmRemoval(chosen: List<ShareManager.Item>) {
+        if (chosen.isEmpty()) return
+        val single = chosen.singleOrNull()
+        dialog = AlertDialog.Builder(this)
+            .setTitle(single?.let { title(it.record) }
+                ?: resources.getQuantityString(R.plurals.remove_links, chosen.size, chosen.size))
+            .setMessage(if (single != null) getString(R.string.confirm_remove)
+                else getString(R.string.confirm_remove_several) + "\n\n" + chosen.joinToString("\n") { "• " + title(it.record) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.remove_link) { _, _ -> remove(chosen) }.show()
+    }
+
+    private fun remove(chosen: List<ShareManager.Item>) {
         if (busy) return
-        status.setText(R.string.removing_link)
-        run { refresh(describe(manager()?.remove(item.id))) }
+        select(null)
+        say(getString(R.string.removing_link))
+        run {
+            val results = manager()?.removeAll(chosen.map { it.id }) { index ->
+                if (chosen.size > 1) runOnUiThread { say(getString(R.string.removing_links, index + 1, chosen.size)) }
+            }
+            val summary = when {
+                results == null -> describe(null)
+                chosen.size == 1 -> describe(results.values.single())
+                else -> getString(R.string.links_removed, results.values.count { it == Result.Removed }, chosen.size)
+            }
+            if (results != null && chosen.size > 1) showProblems(chosen, results)
+            runOnUiThread { notice = summary }
+            refresh(summary)
+        }
+    }
+
+    /** Names every link that was not simply removed, grouped by reason. */
+    private fun showProblems(chosen: List<ShareManager.Item>, results: Map<String, Result>) {
+        val problems = chosen.filter { results[it.id] != Result.Removed }
+            .groupBy { item -> results[item.id]?.let(::describe) ?: getString(R.string.not_tried) }
+        if (problems.isEmpty()) return
+        val text = problems.entries.joinToString("\n\n") { (reason, items) ->
+            items.joinToString("\n") { "• " + title(it.record) } + "\n" + reason
+        }
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            dialog = AlertDialog.Builder(this).setTitle(R.string.not_all_removed).setMessage(text)
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
     }
 
     private fun manager(): ShareManager? {
