@@ -13,7 +13,7 @@ Leave the share folder out of your photo sync, and do not share the folder itsel
 ## Test
 
 1. Select photos from different months in the gallery, share to Gallery Share, check title, duration and languages, and tap **Create link**.
-2. Android's share sheet opens when the link is ready. Send the link through a messenger. Going back should lead to the gallery.
+2. When the link is ready, send it with or without text through a messenger. Going back should lead to the gallery.
 3. Turn off the sender's phone or its network. Open the link on another device on a different network without signing in. Save one photo and download the full set.
 4. Repeat with a photo that is not synced yet. No folder or link should appear. Sync it, then tap **Create link** again.
 5. Confirm the original photos are unchanged.

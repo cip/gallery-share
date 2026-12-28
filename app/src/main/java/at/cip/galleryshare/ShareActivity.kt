@@ -168,7 +168,8 @@ class ShareActivity : Activity() {
         return Invitation(title, if (days == 0) null else today.plusDays(days.toLong()), languages)
     }
 
-    private fun show(text: String, first: Int? = null, onFirst: () -> Unit = {}, second: Int? = null, onSecond: () -> Unit = {}) {
+    private fun show(text: String, first: Int? = null, onFirst: () -> Unit = {}, second: Int? = null, onSecond: () -> Unit = {},
+                     third: Int? = null, onThird: () -> Unit = {}) {
         message.text = text
         progress.visibility = if (busy) View.VISIBLE else View.GONE
         fun set(button: Button, label: Int?, action: () -> Unit) {
@@ -179,6 +180,7 @@ class ShareActivity : Activity() {
         }
         set(primary, first, onFirst)
         set(secondary, second, onSecond)
+        set(findViewById(R.id.tertiary), third, onThird)
     }
 
     private fun setBusy(value: Boolean) {
@@ -221,13 +223,12 @@ class ShareActivity : Activity() {
                     return@runOnUiThread
                 }
                 findViewById<TextView>(R.id.title).text = invitation.title
-                val invite = invitation.message(uris.size, link)
-                show(text, R.string.send_link, { sendLink(invite) }, R.string.copy_link, {
-                    getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
-                    message.setText(R.string.link_copied)
-                })
-                if (hasWindowFocus()) sendLink(invite)
+                show(text, R.string.send_with_text, { send(invitation.message(uris.size, link)) },
+                    R.string.send_only_link, { send(link) }, R.string.copy_link, {
+                        getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
+                        message.setText(R.string.link_copied)
+                    })
             }
         }
     }
@@ -239,7 +240,7 @@ class ShareActivity : Activity() {
 
     private fun sentAction() = "$packageName.LINK_SENT"
 
-    private fun sendLink(text: String) {
+    private fun send(text: String) {
         val callback = PendingIntent.getBroadcast(this, 0, Intent(sentAction()).setPackage(packageName),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         startActivity(Intent.createChooser(

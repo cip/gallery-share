@@ -130,4 +130,9 @@
     <string name="expired">Expired. The copies are still in Nextcloud until you remove this entry.</string>
     <string name="link_duration">Your server ends links sooner than you selected, so this one is not offered. Choose a shorter time. You can remove the link under My links.</string>
     <string name="link_denied">Nextcloud did not allow this link. Check whether public links are allowed, need a password or may only stay online for a shorter time.</string>
+    <string name="send_with_text">Send text and link</string>
+    <string name="send_only_link">Send link only</string>
+    <string name="text_and_link">Text and link</string>
+    <string name="only_link">Link only</string>
+    <string name="copied">Copied.</string>
 </resources>

@@ -17,11 +17,15 @@ class InvitationTest {
         assertEquals("https://x", mixed.last())
     }
 
-    @Test fun readmeStartsWithTheNoticeInEveryLanguage() {
-        val lines = Invitation("Oma 80", day, Language.entries).readme().lines().filter { it.isNotBlank() }
-        assertTrue(lines.take(3).all { it.startsWith("**") && "2027" in it })
-        assertTrue(lines.drop(3).all { it.startsWith("- ") })
-        assertEquals(9, lines.size - 3)
+    @Test fun readmeStartsWithEveryNoticeAndFitsOnPhones() {
+        val blocks = Invitation("Oma 80", LocalDate.of(2027, 9, 27), Language.entries).readme().split("\n\n")
+        assertTrue(blocks.take(3).all { "2027" in it })
+        assertTrue(blocks[3].startsWith("**Alle Fotos speichern**  \n① "))
+        for (month in 1L..12) for (until in listOf(null, day.withDayOfMonth(28).plusMonths(month)))
+            for (line in Invitation("Oma 80", until, Language.entries).readme().lines()) {
+                val text = line.replace("*", "").trim()
+                assertTrue(text, text.length <= 36)
+            }
     }
 
     @Test fun titlesAreSafeFolderNames() {

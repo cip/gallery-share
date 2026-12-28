@@ -128,4 +128,9 @@
     <string name="expired">Abgelaufen. Die Kopien liegen noch in Nextcloud, bis du den Eintrag löschst.</string>
     <string name="link_duration">Dein Server beendet Links früher als ausgewählt, deshalb wird dieser nicht angeboten. Wähle eine kürzere Dauer. Löschen kannst du den Link unter „Meine Links“.</string>
     <string name="link_denied">Nextcloud hat diesen Link nicht erlaubt. Prüfe, ob öffentliche Links erlaubt sind, ein Passwort brauchen oder nur kürzer online bleiben dürfen.</string>
+    <string name="send_with_text">Text und Link senden</string>
+    <string name="send_only_link">Nur Link senden</string>
+    <string name="text_and_link">Text und Link</string>
+    <string name="only_link">Nur Link</string>
+    <string name="copied">Kopiert.</string>
 </resources>

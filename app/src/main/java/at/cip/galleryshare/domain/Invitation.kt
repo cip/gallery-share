@@ -26,9 +26,14 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
     fun message(photos: Int, link: String): String =
         (listOf("$title (${count(photos)})") + languages.map(::notice) + link).joinToString("\n")
 
-    /** Nextcloud shows this file above the photos. The notices come first in every language. */
-    fun readme(): String = languages.joinToString("\n\n", postfix = "\n\n") { "**${notice(it)}**" } +
-        languages.joinToString("\n") { help(it) }
+    /**
+     * Nextcloud shows this file above the photos. On phones it cuts off long lines and indents lists,
+     * so every line is short. The notices come first in every language.
+     */
+    fun readme(): String = (languages.map(::shortNotice) + languages.map(::help)).joinToString("\n\n", postfix = "\n") { block ->
+        // Two spaces keep the line break in Markdown.
+        block.trimIndent().trim().replace(Regex("(?<!\n)\n(?!\n)"), "  \n")
+    }
 
     private fun count(photos: Int) = when (languages.first()) {
         Language.GERMAN -> if (photos == 1) "1 Foto" else "$photos Fotos"
@@ -48,23 +53,60 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         }
     }
 
+    private fun shortNotice(language: Language): String {
+        val date = until?.let { format(it, language) }
+        return when (language) {
+            Language.GERMAN -> (if (date == null) "**Der Link wird später gelöscht.**" else "**Online bis $date.**") +
+                "\n**Speichere, was dir wichtig ist.**"
+            Language.SPANISH -> (if (date == null) "**El enlace se borrará más adelante.**" else "**Disponible hasta el**\n**$date.**") +
+                "\n**Guarda lo que quieras conservar.**"
+            Language.ENGLISH -> (if (date == null) "**The link will be removed later.**" else "**Online until $date.**") +
+                "\n**Save what you want to keep.**"
+        }
+    }
+
+    /** Follows the public page of Nextcloud 32 on a phone. */
     private fun help(language: Language) = when (language) {
         Language.GERMAN -> """
-            - Ein Foto speichern: Tippe das Foto an und dann auf Herunterladen.
-            - Alle speichern: Lade alles herunter. Du bekommst eine ZIP-Datei. Tippe sie an und wähle „Entpacken“.
-            - Du findest die Fotos danach unter Downloads.
+            **Alle Fotos speichern**
+            ① Kästchen über der Liste antippen
+            ② „Herunterladen“ antippen
+            ③ ZIP-Datei öffnen
+            ④ „Entpacken“ antippen
+
+            **Nur ein Foto speichern**
+            ① ••• neben dem Foto antippen
+            ② „Herunterladen“ antippen
+
+            Die Fotos sind unter „Downloads“.
         """
         Language.SPANISH -> """
-            - Guardar una foto: toca la foto y después Descargar.
-            - Guardar todas: descarga todo. Recibirás un archivo ZIP. Tócalo y elige «Extraer».
-            - Después encontrarás las fotos en Descargas.
+            **Guardar todas las fotos**
+            ① Marca la casilla sobre la lista
+            ② Toca «Descargar»
+            ③ Abre el archivo ZIP
+            ④ Toca «Extraer»
+
+            **Guardar solo una foto**
+            ① Toca ••• junto a la foto
+            ② Toca «Descargar»
+
+            Las fotos están en «Descargas».
         """
         Language.ENGLISH -> """
-            - Save one photo: tap the photo, then Download.
-            - Save all: download everything. You get a ZIP file. Tap it and choose “Extract”.
-            - You then find the photos in Downloads.
+            **Save all photos**
+            ① Tick the box above the list
+            ② Tap “Download”
+            ③ Open the ZIP file
+            ④ Tap “Extract”
+
+            **Save just one photo**
+            ① Tap ••• next to the photo
+            ② Tap “Download”
+
+            The photos are in “Downloads”.
         """
-    }.trimIndent() + "\n"
+    }
 
     companion object {
         const val MAX_TITLE = 80

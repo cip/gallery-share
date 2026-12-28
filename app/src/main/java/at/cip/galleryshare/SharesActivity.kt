@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
@@ -79,16 +80,28 @@ class SharesActivity : Activity() {
             visibility = if (visible) View.VISIBLE else View.GONE
             setOnClickListener { if (!busy) action() }
         }
-        button(R.id.send, record.linkAttempted && !expired) { withLink(item) { link ->
-            val text = record.invitation?.message(record.photos.orEmpty().size, link) ?: link
+        fun share(id: Int, use: (String) -> Unit) = button(id, record.linkAttempted && !expired) {
+            val invitation = record.invitation
+            if (invitation == null) withLink(item, use) else PopupMenu(this, row.findViewById(id)).apply {
+                menu.add(R.string.text_and_link).setOnMenuItemClickListener {
+                    withLink(item) { link -> use(invitation.message(record.photos.orEmpty().size, link)) }
+                    true
+                }
+                menu.add(R.string.only_link).setOnMenuItemClickListener {
+                    withLink(item, use)
+                    true
+                }
+            }.show()
+        }
+        share(R.id.send) { text ->
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, text), getString(R.string.send_link)))
-        } }
-        button(R.id.copy, record.linkAttempted && !expired) { withLink(item) { link ->
+        }
+        share(R.id.copy) { text ->
             getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
-            status.setText(R.string.link_copied)
-        } }
+                .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+            status.setText(R.string.copied)
+        }
         button(R.id.remove, true) {
             dialog = AlertDialog.Builder(this).setTitle(title(record)).setMessage(R.string.confirm_remove)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -121,6 +134,7 @@ class SharesActivity : Activity() {
     }
 
     private fun withLink(item: ShareManager.Item, use: (String) -> Unit) {
+        if (busy) return
         status.setText(R.string.checking_link)
         run {
             val result = manager()?.link(item.id)
