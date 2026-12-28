@@ -1,9 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <queries>
-        <package android:name="at.cip.galleryshare" />
-    </queries>
-    <application>
-        <!-- Checks package and certificate of its caller. -->
-        <activity android:name=".TransferActivity" android:exported="true" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
-    </application>
-</manifest>

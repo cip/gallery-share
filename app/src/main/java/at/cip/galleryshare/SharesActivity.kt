@@ -42,7 +42,7 @@ class SharesActivity : Activity() {
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(status)
         layout.addView(rows)
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
         run { refresh("") }
     }
 
@@ -99,7 +99,7 @@ class SharesActivity : Activity() {
     private fun title(record: ShareRecord): String {
         val date = record.created?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
             ?: record.folder.removePrefix("Photos ").take(10)
-        return if (record.files == null) date else getString(R.string.link_title, date, record.files.size)
+        return if (record.files == null) date else resources.getQuantityString(R.plurals.link_title, record.files.size, date, record.files.size)
     }
 
     private fun addButton(label: Int, action: () -> Unit) = rows.addView(Button(this).apply {

@@ -65,7 +65,7 @@ class ShareActivity : Activity() {
         layout.addView(TextView(this).apply {
             textSize = 18f
             text = if (selection.photoIds.isEmpty()) getString(R.string.unsupported)
-                else getString(R.string.selected_count, selection.photoIds.size)
+                else resources.getQuantityString(R.plurals.selected_count, selection.photoIds.size, selection.photoIds.size)
         })
         layout.addView(TextView(this).apply {
             setText(R.string.link_explainer)
@@ -83,7 +83,7 @@ class ShareActivity : Activity() {
             visibility = View.GONE
         }
         val settingsButton = Button(this).apply {
-            text = "Nextcloud settings"
+            text = getString(R.string.nextcloud_settings)
             setOnClickListener { startActivity(Intent(this@ShareActivity, SettingsActivity::class.java)) }
         }
         val result = TextView(this)
@@ -126,7 +126,7 @@ class ShareActivity : Activity() {
             }
         })
         layout.addView(diagnostics)
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(layout) })
 
         fun setBusy(busy: Boolean) {
             listOf(check, compare, settingsButton).forEach { it.isEnabled = !busy }
@@ -166,12 +166,12 @@ class ShareActivity : Activity() {
         fun runCheck(download: Boolean) {
             if (!check.isEnabled || isDestroyed || isFinishing) return
             if (uris.isEmpty()) {
-                result.text = "No images were provided."
+                result.text = getString(R.string.unsupported)
                 return
             }
             stopped = false
             setBusy(true)
-            result.text = "Checking images…"
+            result.text = getString(R.string.connection_checking)
             report.text = ""
             worker.execute {
                 var problem: Int? = null
@@ -200,19 +200,19 @@ class ShareActivity : Activity() {
                     val sample = gallery.inspect(uri)
                     val name = sample.name
                     val available = listOfNotNull(
-                        "name".takeIf { name != null }, "size".takeIf { sample.size != null },
-                        "relative folder".takeIf { sample.hasDirectory },
-                        "readable bytes".takeIf { sample.sha256 != null }
-                    ).joinToString().ifEmpty { "none" }
-                    val local = "Photo ${index + 1} • Available: $available\n"
+                        getString(R.string.d_name).takeIf { name != null }, getString(R.string.d_size).takeIf { sample.size != null },
+                        getString(R.string.d_folder).takeIf { sample.hasDirectory },
+                        getString(R.string.d_bytes).takeIf { sample.sha256 != null }
+                    ).joinToString().ifEmpty { getString(R.string.d_none) }
+                    val local = getString(R.string.d_photo, index + 1, available) + "\n"
                     if (sample.sha256 == null) {
                         unreadable++
                         return@mapIndexed local + if (sample.accessDenied)
-                            "Read permission denied. Select the image again in your gallery."
-                        else "Incomplete read, size mismatch or 128 MiB limit exceeded."
+                            getString(R.string.d_denied)
+                        else getString(R.string.d_unreadable)
                     }
-                    if (settings == null) return@mapIndexed local + "Set up Nextcloud to compare."
-                    if (name == null) return@mapIndexed local + "No usable filename from gallery."
+                    if (settings == null) return@mapIndexed local + getString(R.string.setup_needed_links)
+                    if (name == null) return@mapIndexed local + getString(R.string.link_unnamed)
                     if (stopped) return@mapIndexed ""
                     if (session != null) {
                         val outcome = session.compare(name, sample.size, sample.sha256)
@@ -233,7 +233,7 @@ class ShareActivity : Activity() {
                     val roots = SecureConnectionStore.sourceDirectories(settings.sourceDirectory)
                     val candidates = roots.mapNotNull { PhotoReadOnlyMatcher.candidate(it, name) }
                     if (candidates.isEmpty() || candidates.size != roots.size) {
-                        local + "Invalid source mapping or filename"
+                        local + getString(R.string.d_invalid)
                     } else {
                         val responses = candidates.map { path ->
                             if (stopped) return@mapIndexed ""
@@ -250,33 +250,33 @@ class ShareActivity : Activity() {
                         ).resolve(roots, name, sample.size)
                         local + when {
                             responses.any { it.second == RemotePhotoMetadata.Result.Unauthorized } ->
-                                "permission denied"
+                                getString(R.string.content_denied)
                             responses.any { it.second == RemotePhotoMetadata.Result.NetworkError ||
                                 it.second is RemotePhotoMetadata.Result.HttpFailure } ->
-                                "network or server error"
+                                getString(R.string.content_failure)
                             outcome == PhotoCandidateResolver.Outcome.Ambiguous ->
-                                "ambiguous: multiple cloud candidates"
+                                getString(R.string.d_ambiguous)
                             outcome == PhotoCandidateResolver.Outcome.Missing -> {
                                 missing++
-                                "not found in configured directories; check FolderSync mapping/status"
+                                getString(R.string.content_missing)
                             }
                             outcome is PhotoCandidateResolver.Outcome.CandidateFound -> {
                                 if (stopped) return@mapIndexed ""
                                 if (Thread.currentThread().isInterrupted) return@mapIndexed ""
-                                val size = if (outcome.sizeAgrees) "Size agrees" else "Size missing or differs"
+                                val size = if (outcome.sizeAgrees) getString(R.string.d_size_ok) else getString(R.string.d_size_bad)
                                 val comparison = when (checksums.inspect(settings, outcome.candidate.path, sample.sha256)) {
                                     ChecksumProbe.Observation.AGREES -> {
                                         if (outcome.sizeAgrees && hits.size == 1) matching++
-                                        "SHA-256 agrees"
+                                        getString(R.string.d_hash_ok)
                                     }
-                                    ChecksumProbe.Observation.DIFFERS -> "SHA-256 differs"
-                                    ChecksumProbe.Observation.OTHER_ONLY -> "other checksums only"
-                                    ChecksumProbe.Observation.ABSENT -> "no checksum supplied"
-                                    ChecksumProbe.Observation.FAILED -> "checksum check failed"
+                                    ChecksumProbe.Observation.DIFFERS -> getString(R.string.d_hash_bad)
+                                    ChecksumProbe.Observation.OTHER_ONLY -> getString(R.string.d_hash_other)
+                                    ChecksumProbe.Observation.ABSENT -> getString(R.string.d_hash_none)
+                                    ChecksumProbe.Observation.FAILED -> getString(R.string.d_hash_failed)
                                 }
-                                "$size; $comparison. Identity not verified."
+                                "$size; $comparison."
                             }
-                            else -> "cannot resolve photo"
+                            else -> getString(R.string.unresolved)
                         }
                     }
                 }.toList()
@@ -294,7 +294,7 @@ class ShareActivity : Activity() {
                             else -> summary
                         }
                         if (!stopped) report.text = lines.joinToString("\n\n")
-                        check.text = "Check again"
+                        check.text = getString(R.string.check_again)
                         setBusy(false)
                     }
                 }
@@ -364,7 +364,7 @@ class ShareActivity : Activity() {
         publisher = null
         return when (outcome) {
             is LinkPublisher.Outcome.Shared -> listOfNotNull(
-                getString(R.string.link_ready, outcome.count),
+                resources.getQuantityString(R.plurals.link_ready, outcome.count, outcome.count),
                 outcome.link.expires?.let { getString(R.string.link_expires, it) }
             ).joinToString("\n") to outcome.link.url
             is LinkPublisher.Outcome.Unresolved -> listOfNotNull(

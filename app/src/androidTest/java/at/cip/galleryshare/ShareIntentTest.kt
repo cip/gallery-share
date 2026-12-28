@@ -86,7 +86,7 @@ class ShareIntentTest {
 
     private fun assertCount(activity: ShareActivity, count: Int) {
         val matches = arrayListOf<android.view.View>()
-        activity.window.decorView.findViewsWithText(matches, activity.getString(R.string.selected_count, count),
+        activity.window.decorView.findViewsWithText(matches, activity.resources.getQuantityString(R.plurals.selected_count, count, count),
             TextView.FIND_VIEWS_WITH_TEXT)
         assertTrue(matches.isNotEmpty())
     }

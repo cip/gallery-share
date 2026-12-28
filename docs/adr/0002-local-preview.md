@@ -1,9 +1,9 @@
 # 0002 — Preserve the local preview signing identity and settings
 
-- Status: Proposed
+- Status: Superseded
 - Issue: [#10 — Versioning and release CI](https://github.com/cip/gallery-share/issues/10)
 - Decision date and review: Pending
-- Supersedes / superseded by: None
+- Supersedes / superseded by: Superseded by [ADR 0004](0004-build-variants-and-signing.md)
 
 ## Context
 

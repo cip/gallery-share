@@ -1,0 +1,7 @@
+<resources>
+    <!-- The page background reaches behind the status bar, so its icons must be dark. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">?android:attr/colorBackground</item>
+    </style>
+</resources>

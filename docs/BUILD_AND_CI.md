@@ -24,16 +24,3 @@ On a developer machine, `gradle :app:assembleLocal` builds the Local variant. In
 4. Physical Samsung acceptance: share from Gallery, verify metadata availability and fallback behavior.
 
 Never conflate successful compile with an executed emulator test. Report job status and precise commit SHA.
-
-## Configured local preview updates
-
-For the existing `at.cip.galleryshare.debug.pr14` installation only, follow [ADR 0002](adr/0002-local-preview.md). Use a trusted checkout, Java 17 on PATH, Gradle 8.9 (`GRADLE` may point to the executable), `ANDROID_HOME`, SDK build tools 35, `aapt2`, Python 3 and the local ADB workflow. With the verified localhost serial:
-
-```sh
-python -B -m unittest discover -s tools
-python tools/update_preview.py --serial "$SERIAL"
-```
-
-Only the first enrollment of the configured code-1 preview uses `--initialize`. Keep `~/.local/share/gallery-share/preview` private and backed up securely, including the debug key and version counter. Never upload this state to CI. Failed builds may skip codes. Do not reset the counter. This path requires the existing encrypted preferences file and checks that the saved connection is readable after installation. The read-only instrumentation test replaces the running app process. Save edits before updating.
-
-This preview remains only until its data is taken over by Release. `connectedDeviceTestAndroidTest` targets only the separate Test variant.

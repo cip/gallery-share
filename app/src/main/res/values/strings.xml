@@ -1,5 +1,4 @@
-<!-- Only the Readme is translated so far. Remove the exception with the full German translation. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+<resources>
     <string name="check_photos">Check selected photos</string>
     <string name="show_details">Details and settings</string>
     <string name="hide_details">Hide details</string>
@@ -26,10 +25,8 @@
     <string name="keep_password">Leave blank to keep the saved password</string>
     <string name="enter_password">Enter an app password for this server and account.</string>
     <string name="confirm_forget">Remove the saved connection, password, folders and share records from this app? Links and copies in Nextcloud stay available.</string>
-    <string name="forget">Forget configuration</string>
+    <string name="forget">Remove settings</string>
     <string name="app_name" translatable="false">Gallery Share</string>
-    <string name="intro">Select photos in your gallery, then share them through Gallery Share.</string>
-    <string name="selected_count">%1$d selected photo(s)</string>
     <string name="reselect">Could not read %1$d photo(s). Select them again in your gallery.</string>
     <string name="unsupported">No supported image selection was received.</string>
     <string name="share_setup">The app puts copies there for each link. It only reads your photo folders and never changes them.</string>
@@ -41,7 +38,6 @@
     <string name="link_copying">Copying photo %1$d of %2$d in Nextcloud…</string>
     <string name="link_checking">Comparing with Nextcloud…</string>
     <string name="link_publishing">Creating link…</string>
-    <string name="link_ready">Link ready for %1$d photo(s). You can send it now.</string>
     <string name="link_expires">Your server ends this link on %1$s.</string>
     <string name="send_link">Send link</string>
     <string name="copy_link">Copy link</string>
@@ -81,7 +77,6 @@
     <string name="failure_denied">Sign-in works, but this account has no permission for this folder or action.</string>
     <string name="failure_source_missing">One of your photo folders does not exist in Nextcloud. Tap Check connection under Nextcloud settings to see which one.</string>
     <string name="my_links">My links</string>
-    <string name="link_title">%1$s · %2$d photo(s)</string>
     <string name="unfinished_link">Not finished, no link created.</string>
     <string name="remove_link">Remove</string>
     <string name="confirm_remove">The link stops working for everyone. The copies in your share folder are deleted. Your original photos stay unchanged.</string>
@@ -98,9 +93,6 @@
     <string name="setup_needed_links">Set up Nextcloud first.</string>
     <string name="failure_source_folder">A photo is in a Nextcloud folder whose name contains a percent sign or backslash. Rename that folder, then try again.</string>
     <string name="failure_too_many_matches">Nextcloud has too many files with the same names as these photos. Enter a more specific photo folder in Nextcloud settings.</string>
-    <string name="take_over">Take over settings and links from the old app</string>
-    <string name="taken_over">Settings and links taken over.</string>
-    <string name="take_over_failed">Nothing was taken over. Update the old app to its latest version and allow copying there.</string>
     <string name="technical_detail">Technical cause: %1$s</string>
     <string name="subfolders_included">Photos in subfolders are found too.</string>
     <string name="subfolders_unavailable">This server does not allow searching subfolders. Only photos directly in the entered folders are found, so enter the exact folder.</string>
@@ -120,4 +112,41 @@
     <string name="folder_created">Share folder ready.</string>
     <string name="folder_created_no_readme">Share folder ready, but the Readme could not be saved. Sharing works without it.</string>
     <string name="readme_text"># Gallery Share\n\nThe Gallery Share app keeps copies of photos here for links you have sent. Each link has its own subfolder. Your originals stay in your photo folders.\n\n- To end a link and delete its copies, use **My links** in the app.\n- If you delete a subfolder here, its link stops working.\n- Do not put your own files here or share this folder itself.\n- Leave this folder out of your photo sync. Otherwise the copies may appear in your gallery.\n\nThe hidden file `.gallery-share.json` tells the app that this folder is its own.\n\nAbout the app: https://github.com/cip/gallery-share\n</string>
+    <string name="settings_intro">Set up and check your connection here. To share, select photos in your gallery.</string>
+    <string name="save">Save</string>
+    <string name="not_configured">Not set up yet.</string>
+    <string name="configured">Settings are stored securely on this device.</string>
+    <string name="check_connection">Check connection</string>
+    <string name="forgotten">Settings removed from this app.</string>
+    <string name="nextcloud_settings">Nextcloud settings</string>
+    <string name="check_again">Check again</string>
+    <string name="d_name">name</string>
+    <string name="d_size">size</string>
+    <string name="d_folder">relative folder</string>
+    <string name="d_bytes">readable content</string>
+    <string name="d_none">none</string>
+    <string name="d_photo">Photo %1$d • Available: %2$s</string>
+    <string name="d_denied">No permission to read this photo. Select it again in your gallery.</string>
+    <string name="d_unreadable">The photo could not be read completely, or it is larger than 128 MiB.</string>
+    <string name="d_invalid">A photo folder or this filename is not valid.</string>
+    <string name="d_ambiguous">Found in several photo folders.</string>
+    <string name="d_size_ok">Size matches</string>
+    <string name="d_size_bad">Size missing or different</string>
+    <string name="d_hash_ok">checksum matches</string>
+    <string name="d_hash_bad">checksum differs</string>
+    <string name="d_hash_other">Nextcloud has only another type of checksum</string>
+    <string name="d_hash_none">Nextcloud has no checksum</string>
+    <string name="d_hash_failed">checksum could not be checked</string>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d photo selected</item>
+        <item quantity="other">%1$d photos selected</item>
+    </plurals>
+    <plurals name="link_ready">
+        <item quantity="one">Link ready for %1$d photo. You can send it now.</item>
+        <item quantity="other">Link ready for %1$d photos. You can send it now.</item>
+    </plurals>
+    <plurals name="link_title">
+        <item quantity="one">%1$s · %2$d photo</item>
+        <item quantity="other">%1$s · %2$d photos</item>
+    </plurals>
 </resources>
