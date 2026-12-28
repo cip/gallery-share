@@ -133,4 +133,5 @@
     <string name="text_and_link">Text und Link</string>
     <string name="only_link">Nur Link</string>
     <string name="copied">Kopiert.</string>
+    <string name="credit">Hinweis auf Gallery Share in der Nachricht</string>
 </resources>

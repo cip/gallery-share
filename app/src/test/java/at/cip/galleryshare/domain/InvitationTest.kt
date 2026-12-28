@@ -16,6 +16,9 @@ class InvitationTest {
         assertTrue(mixed.first().startsWith("Oma 80 (12 Fotos)\n"))
         assertEquals(listOf("Ansehen / Ver:\nhttps://x",
             "Alle herunterladen (ZIP) / Descargar todas (ZIP):\nhttps://x/download"), mixed.drop(1))
+        val plain = Invitation("Oma 80", day, listOf(Language.SPANISH, Language.GERMAN))
+        assertEquals(plain.message(2, "https://x") + "\n\nCompartido con Gallery Share:\nhttps://github.com/cip/gallery-share",
+            plain.message(2, "https://x", credit = true))
     }
 
     @Test fun readmeStartsWithEveryNoticeAndFitsOnPhones() {
@@ -41,8 +44,26 @@ class InvitationTest {
             assertTrue(title.length <= Invitation.MAX_TITLE)
             assertTrue(title.none { it in "/\\%:\n" } && !title.startsWith(".") && title != "..")
         }
-        val titles = Language.entries.map { Invitation.defaultTitle(it, day) }
-        assertEquals(listOf("Fotos 27.05.2027", "Fotos 27-05-2027", "Photos 2027-05-27"), titles)
-        assertEquals(titles, titles.map(Invitation::cleanTitle))
+    }
+
+    @Test fun suggestedTitlesCoverDaysRangesAndHolidays() {
+        fun titles(first: String, last: String = first) =
+            Language.entries.map { Invitation.defaultTitle(it, LocalDate.parse(first), LocalDate.parse(last)) }
+        val cases = listOf(
+            titles("2026-12-28") to listOf("Fotos 28.12.2026", "Fotos 28-12-2026", "Photos 2026-12-28"),
+            titles("2026-12-23", "2026-12-26") to
+                listOf("Fotos 23.–26.12.2026", "Fotos 23 al 26-12-2026", "Photos 2026-12-23 to 2026-12-26"),
+            titles("2026-11-28", "2026-12-03") to
+                listOf("Fotos 28.11.–3.12.2026", "Fotos 28-11 al 3-12-2026", "Photos 2026-11-28 to 2026-12-03"),
+            titles("2026-12-30", "2027-01-02") to
+                listOf("Fotos 30.12.2026–2.1.2027", "Fotos 30-12-2026 al 2-1-2027", "Photos 2026-12-30 to 2027-01-02"),
+            titles("2026-12-24", "2026-12-26") to listOf("Weihnachten 2026", "Navidad 2026", "Christmas 2026"),
+            titles("2026-12-31", "2027-01-01") to listOf("Silvester 2026", "Nochevieja 2026", "New Year's Eve 2026")
+        )
+        for ((actual, expected) in cases) {
+            assertEquals(expected, actual)
+            assertEquals(expected, expected.map(Invitation::cleanTitle))
+        }
+        assertEquals("Fotos 1.1.2027", titles("2027-01-01").first())
     }
 }

@@ -135,4 +135,5 @@
     <string name="text_and_link">Text and link</string>
     <string name="only_link">Link only</string>
     <string name="copied">Copied.</string>
+    <string name="credit">Mention Gallery Share in the message</string>
 </resources>

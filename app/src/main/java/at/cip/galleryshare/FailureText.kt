@@ -37,3 +37,7 @@ internal fun Context.withDetail(message: Int, detail: String): String =
     if (detail.isEmpty()) getString(message) else getString(message) + "\n" + getString(R.string.technical_detail, detail)
 
 internal fun shortDate(day: LocalDate): String = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+/** Whether messages mention this app. Chosen in the share sheet and kept. */
+internal fun Context.creditEnabled(): Boolean =
+    getSharedPreferences("share_options", Context.MODE_PRIVATE).getBoolean("credit", true)

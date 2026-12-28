@@ -24,9 +24,9 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
 
     /**
      * Text for the messenger. The page comes first, because messengers preview the first link. Nextcloud
-     * offers everything as one ZIP file below "/download".
+     * offers everything as one ZIP file below "/download". [credit] adds a link to this app.
      */
-    fun message(photos: Int, link: String): String {
+    fun message(photos: Int, link: String, credit: Boolean = false): String {
         fun label(german: String, spanish: String, english: String) = languages.joinToString(" / ", postfix = ":") {
             when (it) {
                 Language.GERMAN -> german
@@ -38,7 +38,12 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
             (listOf("$title (${count(photos)})") + languages.map(::notice)).joinToString("\n"),
             label("Ansehen", "Ver", "View") + "\n" + link,
             (label("Alle herunterladen (ZIP)", "Descargar todas (ZIP)", "Download all (ZIP)") + "\n$link/download")
-                .takeIf { photos > 1 }
+                .takeIf { photos > 1 },
+            when (languages.first()) {
+                Language.GERMAN -> "Geteilt mit Gallery Share:"
+                Language.SPANISH -> "Compartido con Gallery Share:"
+                Language.ENGLISH -> "Shared with Gallery Share:"
+            }.plus("\n$PROJECT").takeIf { credit }
         ).joinToString("\n\n")
     }
 
@@ -126,14 +131,52 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
 
     companion object {
         const val MAX_TITLE = 80
+        const val PROJECT = "https://github.com/cip/gallery-share"
         /** Halves of characters outside the basic plane, for example from a cut emoji. */
         private val BROKEN = Regex("[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]")
 
-        /** Short, with a numeric date. Slashes are not possible in folder names. */
-        fun defaultTitle(language: Language, day: LocalDate): String = when (language) {
-            Language.GERMAN -> "Fotos " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT))
-            Language.SPANISH -> "Fotos " + day.format(DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT))
-            Language.ENGLISH -> "Photos $day"
+        /**
+         * Suggestion for photos taken from [first] to [last]: a holiday that covers all of them, or a short
+         * numeric date. Slashes are not possible in folder names.
+         */
+        fun defaultTitle(language: Language, first: LocalDate, last: LocalDate = first): String {
+            holiday(language, first, last)?.let { return it }
+            fun LocalDate.text(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, Locale.ROOT))
+            val sameYear = first.year == last.year
+            val sameMonth = sameYear && first.month == last.month
+            return when (language) {
+                Language.GERMAN -> "Fotos " + when {
+                    first == last -> ""
+                    sameMonth -> first.text("d.") + "–"
+                    sameYear -> first.text("d.M.") + "–"
+                    else -> first.text("d.M.yyyy") + "–"
+                } + last.text("d.M.yyyy")
+                Language.SPANISH -> "Fotos " + when {
+                    first == last -> ""
+                    sameMonth -> first.text("d") + " al "
+                    sameYear -> first.text("d-M") + " al "
+                    else -> first.text("d-M-yyyy") + " al "
+                } + last.text("d-M-yyyy")
+                Language.ENGLISH -> "Photos " + if (first == last) "$first" else "$first to $last"
+            }
+        }
+
+        private fun holiday(language: Language, first: LocalDate, last: LocalDate): String? {
+            val year = first.year
+            fun within(from: LocalDate, to: LocalDate) = first >= from && last <= to
+            return when {
+                within(LocalDate.of(year, 12, 24), LocalDate.of(year, 12, 26)) -> when (language) {
+                    Language.GERMAN -> "Weihnachten"
+                    Language.SPANISH -> "Navidad"
+                    Language.ENGLISH -> "Christmas"
+                }
+                within(LocalDate.of(year, 12, 31), LocalDate.of(year + 1, 1, 1)) -> when (language) {
+                    Language.GERMAN -> "Silvester"
+                    Language.SPANISH -> "Nochevieja"
+                    Language.ENGLISH -> "New Year's Eve"
+                }
+                else -> return null
+            } + " $year"
         }
 
         /** The title is also a folder name, so characters that servers or ZIP tools reject become spaces. */

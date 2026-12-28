@@ -28,6 +28,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import at.cip.galleryshare.data.LinkPublisher
 import at.cip.galleryshare.data.LocalPhotoSize
+import at.cip.galleryshare.data.PhotoDate
 import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SelectedImageName
 import at.cip.galleryshare.domain.Invitation
@@ -44,6 +45,7 @@ class ShareActivity : Activity() {
     private lateinit var uris: List<Uri>
     private lateinit var options: View
     private var suggestedTitle = ""
+    private var days = listOf(LocalDate.now())
     private lateinit var message: TextView
     private lateinit var progress: ProgressBar
     private lateinit var primary: Button
@@ -86,8 +88,9 @@ class ShareActivity : Activity() {
             sheet.translationY = sheet.height.toFloat()
             sheet.animate().translationY(0f).setDuration(200)
         }
-        showThumbnails()
         showOptions()
+        findDates()
+        showThumbnails()
         if (count == 0) {
             options.visibility = View.GONE
             show(getString(R.string.unsupported))
@@ -137,6 +140,7 @@ class ShareActivity : Activity() {
             0 -> R.id.days_0
             else -> R.id.days_30
         })
+        findViewById<CheckBox>(R.id.credit).isChecked = creditEnabled()
         suggestTitle()
     }
 
@@ -145,11 +149,22 @@ class ShareActivity : Activity() {
         return Language.entries.filterIndexed { index, _ -> (row.getChildAt(index) as CheckBox).isChecked }
     }
 
+    /** Suggests a title from the days the photos were taken. Without any date, today stays. */
+    private fun findDates() = thumbnails.execute {
+        val found = uris.asSequence().takeWhile { !Thread.currentThread().isInterrupted }
+            .mapNotNull { PhotoDate.day(contentResolver, it) }.toList()
+        if (found.isNotEmpty()) runOnUiThread {
+            if (isFinishing || isDestroyed || busy) return@runOnUiThread
+            days = found
+            suggestTitle()
+        }
+    }
+
     private fun suggestTitle() {
         val field = findViewById<EditText>(R.id.share_title)
         val current = field.text.toString()
         if (current.isNotEmpty() && current != suggestedTitle) return
-        suggestedTitle = Invitation.defaultTitle(languages().first(), LocalDate.now())
+        suggestedTitle = Invitation.defaultTitle(languages().first(), days.min(), days.max())
         field.setText(suggestedTitle)
     }
 
@@ -162,9 +177,10 @@ class ShareActivity : Activity() {
         }
         val languages = languages()
         getSharedPreferences("share_options", MODE_PRIVATE).edit().putInt("days", days)
+            .putBoolean("credit", findViewById<CheckBox>(R.id.credit).isChecked)
             .putString("languages", languages.joinToString(",") { it.code }).apply()
         val title = Invitation.cleanTitle(findViewById<EditText>(R.id.share_title).text.toString())
-            .ifEmpty { Invitation.defaultTitle(languages.first(), today) }
+            .ifEmpty { Invitation.defaultTitle(languages.first(), this.days.min(), this.days.max()) }
         return Invitation(title, if (days == 0) null else today.plusDays(days.toLong()), languages)
     }
 
@@ -223,7 +239,7 @@ class ShareActivity : Activity() {
                     return@runOnUiThread
                 }
                 findViewById<TextView>(R.id.title).text = invitation.title
-                show(text, R.string.send_with_text, { send(invitation.message(uris.size, link)) },
+                show(text, R.string.send_with_text, { send(invitation.message(uris.size, link, creditEnabled())) },
                     R.string.send_only_link, { send(link) }, R.string.copy_link, {
                         getSystemService(ClipboardManager::class.java)
                             .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))

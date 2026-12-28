@@ -84,7 +84,7 @@ class SharesActivity : Activity() {
             val invitation = record.invitation
             if (invitation == null) withLink(item, use) else PopupMenu(this, row.findViewById(id)).apply {
                 menu.add(R.string.text_and_link).setOnMenuItemClickListener {
-                    withLink(item) { link -> use(invitation.message(record.photos.orEmpty().size, link)) }
+                    withLink(item) { link -> use(invitation.message(record.photos.orEmpty().size, link, creditEnabled())) }
                     true
                 }
                 menu.add(R.string.only_link).setOnMenuItemClickListener {
