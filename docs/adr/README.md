@@ -8,9 +8,9 @@ Use an ADR when a choice affects photo safety, provider contracts, identity, per
 | --- | --- | --- |
 | [0001](0001-photo-identity.md) | Verify photo identity before server-side copying | Accepted |
 | [0002](0002-local-preview.md) | Preserve the local preview signing identity and settings | Superseded |
-| [0003](0003-test-folder-link-sharing.md) | Share links from configured photo folders | Proposed |
-| [0004](0004-build-variants-and-signing.md) | Install build variants side by side with separate protected keys | Proposed |
-| [0005](0005-videos.md) | Share videos like photos | Proposed |
+| [0003](0003-test-folder-link-sharing.md) | Share links from configured photo folders | Accepted |
+| [0004](0004-build-variants-and-signing.md) | Install build variants side by side with separate protected keys | Accepted |
+| [0005](0005-videos.md) | Share videos like photos | Accepted |
 
 ## Workflow
 

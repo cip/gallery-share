@@ -1,8 +1,8 @@
 # 0003 — Share links from configured photo folders
 
-- Status: Proposed
+- Status: Accepted
 - Issue: [#8 — Safe copies](https://github.com/cip/gallery-share/issues/8), [#9 — One link](https://github.com/cip/gallery-share/issues/9)
-- Decision date and review: Pending
+- Decision date and review: 2026-12-28, maintainer decision for [PR #26](https://github.com/cip/gallery-share/pull/26)
 - Supersedes / superseded by: None
 
 ## Context
