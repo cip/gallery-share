@@ -44,7 +44,7 @@ class ShareIntentTest {
                 spanish.isChecked = true
                 german.isChecked = false
                 english.isChecked = false
-                assertTrue(title.text.matches(Regex("(Fotos \\d{4}-|Navidad|Nochevieja).*")))
+                assertTrue(title.text.startsWith("Fotos 20"))
                 spanish.isChecked = false
                 assertTrue(spanish.isChecked)
                 title.text = "Oma 80"

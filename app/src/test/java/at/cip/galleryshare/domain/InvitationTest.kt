@@ -46,20 +46,16 @@ class InvitationTest {
         }
     }
 
-    @Test fun suggestedTitlesCoverDaysRangesAndHolidays() {
-        val both = listOf(Language.GERMAN, Language.SPANISH)
-        fun title(first: String, last: String = first, languages: List<Language> = both) =
-            Invitation.defaultTitle(languages, LocalDate.parse(first), LocalDate.parse(last))
+    @Test fun suggestedTitlesCoverDaysAndRanges() {
+        fun title(first: String, last: String = first, language: Language = Language.SPANISH) =
+            Invitation.defaultTitle(language, LocalDate.parse(first), LocalDate.parse(last))
         val cases = listOf(
             title("2026-12-28") to "Fotos 2026-12-28",
-            title("2026-12-28", languages = listOf(Language.ENGLISH)) to "Photos 2026-12-28",
+            title("2026-12-28", language = Language.ENGLISH) to "Photos 2026-12-28",
             title("2026-12-23", "2026-12-26") to "Fotos 2026-12-23 – 26",
             title("2026-11-28", "2026-12-03") to "Fotos 2026-11-28 – 12-03",
             title("2026-12-30", "2027-01-02") to "Fotos 2026-12-30 – 2027-01-02",
-            title("2027-01-01") to "Fotos 2027-01-01",
-            title("2026-12-24", "2026-12-26") to "Weihnachten · Navidad 2026",
-            title("2026-12-25", languages = listOf(Language.SPANISH)) to "Navidad 2026",
-            title("2026-12-31", "2027-01-01", Language.entries) to "Silvester · Nochevieja · New Year's Eve 2026"
+            title("2027-01-01") to "Fotos 2027-01-01"
         )
         for ((actual, expected) in cases) {
             assertEquals(expected, actual)

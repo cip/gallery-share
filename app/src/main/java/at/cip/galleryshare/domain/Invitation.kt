@@ -136,28 +136,17 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         private val BROKEN = Regex("[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]")
 
         /**
-         * Suggestion for photos taken from [first] to [last]: a holiday that covers all of them, named in
-         * every language, or an ISO date. The end of a range leaves out what it shares with the start.
+         * Suggestion for photos taken from [first] to [last], with ISO dates. The end of a range leaves out
+         * what it shares with the start.
          */
-        fun defaultTitle(languages: List<Language>, first: LocalDate, last: LocalDate = first): String {
-            val christmas = LocalDate.of(first.year, 12, 24)
-            val newYear = LocalDate.of(first.year, 12, 31)
-            fun holiday(german: String, spanish: String, english: String) = languages.joinToString(" · ") {
-                when (it) {
-                    Language.GERMAN -> german
-                    Language.SPANISH -> spanish
-                    Language.ENGLISH -> english
-                }
-            } + " ${first.year}"
-            if (first >= christmas && last <= christmas.plusDays(2)) return holiday("Weihnachten", "Navidad", "Christmas")
-            if (first >= newYear && last <= newYear.plusDays(1)) return holiday("Silvester", "Nochevieja", "New Year's Eve")
+        fun defaultTitle(language: Language, first: LocalDate, last: LocalDate = first): String {
             val end = when {
                 first == last -> ""
                 first.year != last.year -> " – $last"
                 first.month != last.month -> " – " + last.toString().substring(5)
                 else -> " – " + last.toString().substring(8)
             }
-            return (if (languages.first() == Language.ENGLISH) "Photos " else "Fotos ") + first + end
+            return (if (language == Language.ENGLISH) "Photos " else "Fotos ") + first + end
         }
 
         /** The title is also a folder name, so characters that servers or ZIP tools reject become spaces. */
