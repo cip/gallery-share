@@ -9,12 +9,13 @@ class InvitationTest {
     private val day = LocalDate.of(2027, 5, 27)
 
     @Test fun messageUsesOnlyTheChosenLanguages() {
-        assertEquals("Oma 80 (1 foto)\nDisponible hasta el 27 de mayo de 2027. Guarda lo que quieras conservar.\nhttps://x",
+        assertEquals("Oma 80 (1 foto)\nDisponible hasta el 27 de mayo de 2027. Guarda lo que quieras conservar.\n\nVer:\nhttps://x",
             Invitation("Oma 80", day, listOf(Language.SPANISH)).message(1, "https://x"))
-        val mixed = Invitation("Oma 80", null, listOf(Language.GERMAN, Language.SPANISH)).message(12, "https://x").lines()
-        assertEquals("Oma 80 (12 Fotos)", mixed.first())
-        assertEquals(4, mixed.size)
-        assertEquals("https://x", mixed.last())
+        val mixed = Invitation("Oma 80", null, listOf(Language.GERMAN, Language.SPANISH)).message(12, "https://x").split("\n\n")
+        assertEquals(3, mixed.first().lines().size)
+        assertTrue(mixed.first().startsWith("Oma 80 (12 Fotos)\n"))
+        assertEquals(listOf("Ansehen / Ver:\nhttps://x",
+            "Alle herunterladen (ZIP) / Descargar todas (ZIP):\nhttps://x/download"), mixed.drop(1))
     }
 
     @Test fun readmeStartsWithEveryNoticeAndFitsOnPhones() {

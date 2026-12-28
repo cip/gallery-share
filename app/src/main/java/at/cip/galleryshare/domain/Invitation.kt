@@ -22,9 +22,25 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         require(languages.isNotEmpty())
     }
 
-    /** Text for the messenger. The link comes last, on its own line. */
-    fun message(photos: Int, link: String): String =
-        (listOf("$title (${count(photos)})") + languages.map(::notice) + link).joinToString("\n")
+    /**
+     * Text for the messenger. The page comes first, because messengers preview the first link. Nextcloud
+     * offers everything as one ZIP file below "/download".
+     */
+    fun message(photos: Int, link: String): String {
+        fun label(german: String, spanish: String, english: String) = languages.joinToString(" / ", postfix = ":") {
+            when (it) {
+                Language.GERMAN -> german
+                Language.SPANISH -> spanish
+                Language.ENGLISH -> english
+            }
+        }
+        return listOfNotNull(
+            (listOf("$title (${count(photos)})") + languages.map(::notice)).joinToString("\n"),
+            label("Ansehen", "Ver", "View") + "\n" + link,
+            (label("Alle herunterladen (ZIP)", "Descargar todas (ZIP)", "Download all (ZIP)") + "\n$link/download")
+                .takeIf { photos > 1 }
+        ).joinToString("\n\n")
+    }
 
     /**
      * Nextcloud shows this file above the photos. On phones it cuts off long lines and indents lists,
