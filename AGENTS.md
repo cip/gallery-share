@@ -39,9 +39,9 @@ Build **a small, safe, public-ready Android sharing utility**, not a new gallery
 
 A new photo browser, face indexing, chat, custom server, and remote backup engine are not roadmap items. Escalate scope changes rather than quietly expanding the product.
 
-## Initial development task
+## Current state
 
-Validate Android multi-image share intent and managed Nextcloud API feasibility with dummy photos, then build the smallest reliable end-to-end flow. Do not claim store readiness until onboarding, hardening, multi-device validation, license, privacy policy, and release pipeline exist.
+The flow from the gallery to a link and its removal works. See [docs/ROADMAP.md](docs/ROADMAP.md) for open work and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the implemented design, and keep both and the README current in the same PR as the change. Do not claim store readiness until onboarding, hardening, multi-device validation, privacy policy, and release pipeline exist.
 
 ## Language
 

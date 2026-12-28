@@ -1,8 +1,8 @@
 # 0004 — Install build variants side by side with separate protected keys
 
-- Status: Proposed
+- Status: Accepted
 - Issue: [#10 — Versioning and release CI](https://github.com/cip/gallery-share/issues/10)
-- Decision date and review: Pending
+- Decision date and review: 2026-12-28, maintainer decision for [PR #26](https://github.com/cip/gallery-share/pull/26)
 - Supersedes / superseded by: Supersedes [ADR 0002](0002-local-preview.md)
 
 ## Context

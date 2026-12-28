@@ -145,6 +145,8 @@
     <string name="not_all_removed">Nicht alles wurde gelöscht</string>
     <string name="not_tried">Nicht versucht, weil Nextcloud nicht nutzbar war.</string>
     <string name="settings">Einstellungen</string>
+    <string name="licenses">Lizenzen</string>
+    <string name="license_notice">Gallery Share ist Open Source unter der Apache License 2.0:\n%1$s</string>
     <string name="back">Zurück</string>
     <plurals name="remove_links">
         <item quantity="one">%1$d Link löschen?</item>

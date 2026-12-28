@@ -1,8 +1,8 @@
 # 0005 — Share videos like photos
 
-- Status: Proposed
+- Status: Accepted
 - Issue: None, requested by the maintainer on 2026-12-28
-- Decision date and review: Pending
+- Decision date and review: 2026-12-28, maintainer decision for [PR #26](https://github.com/cip/gallery-share/pull/26)
 - Supersedes / superseded by: None. Extends [ADR 0001](0001-photo-identity.md) and [ADR 0003](0003-test-folder-link-sharing.md) to videos
 
 ## Context

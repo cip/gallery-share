@@ -1,10 +1,10 @@
 # Android build and CI
 
-## Initial toolchain
+## Toolchain
 
 Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Java 17, Gradle 8.9, compile/target SDK 35 and min SDK 26. Use `gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` locally with Android SDK installed.
 
-The initial repository does not bundle Gradle Wrapper binaries. CI pins Gradle 8.9 through `gradle/actions/setup-gradle`. Adding a fully verified wrapper (including `gradle-wrapper.jar` and distribution SHA verification) is a follow-up before broad outside contributions.
+The repository does not bundle Gradle Wrapper binaries. CI pins Gradle 8.9 through `gradle/actions/setup-gradle`. Adding a fully verified wrapper (including `gradle-wrapper.jar` and distribution SHA verification) is a follow-up before broad outside contributions.
 
 ## GitHub Actions
 
@@ -16,11 +16,10 @@ To publish a release, run the workflow on `main` with **release** enabled. After
 
 On a developer machine, `gradle :app:assembleLocal` builds the Local variant. Install it with `adb install -r app/build/outputs/apk/local/app-local.apk`.
 
-## Test tiers
+## Licenses in the app
 
-1. PR gate: deterministic JVM unit and model behavior with fake clock/provider.
-2. Emulator gate: Android share activity / URI grants, lifecycle and screen behavior.
-3. Opt-in Nextcloud integration: synthetic folder fixture on a disposable cloud instance, no production originals.
-4. Physical Samsung acceptance: share from Gallery, verify metadata availability and fallback behavior.
+The build packs `LICENSE` and `THIRD_PARTY_LICENSES.txt` into every APK, and the settings show them. Update the second file when a library is added, updated or removed. List the current ones with `gradle :app:dependencies --configuration releaseRuntimeClasspath`.
 
-Never conflate successful compile with an executed emulator test. Report job status and precise commit SHA.
+## Tests
+
+See [Testing](TESTING.md) for the levels and manual checks. Never conflate a successful build with an executed emulator test. Report job status and the exact commit SHA.
