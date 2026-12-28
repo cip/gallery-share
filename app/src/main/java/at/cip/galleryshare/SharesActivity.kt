@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import at.cip.galleryshare.data.NextcloudSettings
 import at.cip.galleryshare.data.SecureConnectionStore
@@ -19,8 +20,10 @@ import at.cip.galleryshare.data.ShareManager
 import at.cip.galleryshare.data.ShareManager.Result
 import at.cip.galleryshare.data.SharePreview
 import at.cip.galleryshare.data.ShareRecord
-import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Links created by this app, with send, copy and confirmed removal. */
@@ -65,21 +68,41 @@ class SharesActivity : Activity() {
         val row = layoutInflater.inflate(R.layout.link_row, rows, false)
         rows.addView(row)
         row.findViewById<TextView>(R.id.title).text = title(record)
-        val names = record.files?.keys?.sorted().orEmpty().joinToString()
-        row.findViewById<TextView>(R.id.names).text = if (record.linkAttempted) names else getString(R.string.unfinished_link)
+        val expired = record.expired(LocalDate.now())
+        row.findViewById<TextView>(R.id.names).text = listOfNotNull(
+            if (record.title == null) record.photos?.joinToString() else dateAndCount(record),
+            when {
+                !record.linkAttempted -> getString(R.string.unfinished_link)
+                expired -> getString(R.string.expired)
+                else -> record.until?.let { getString(R.string.online_until, it) }
+            }
+        ).joinToString("\n")
         fun button(id: Int, visible: Boolean, action: () -> Unit) = row.findViewById<View>(id).run {
             visibility = if (visible) View.VISIBLE else View.GONE
             setOnClickListener { if (!busy) action() }
         }
-        button(R.id.send, record.linkAttempted) { withLink(item) { link ->
+        fun share(id: Int, use: (String) -> Unit) = button(id, record.linkAttempted && !expired) {
+            val invitation = record.invitation
+            if (invitation == null) withLink(item, use) else PopupMenu(this, row.findViewById(id)).apply {
+                menu.add(R.string.text_and_link).setOnMenuItemClickListener {
+                    withLink(item) { link -> use(invitation.message(record.photos.orEmpty().size, link, creditEnabled())) }
+                    true
+                }
+                menu.add(R.string.only_link).setOnMenuItemClickListener {
+                    withLink(item, use)
+                    true
+                }
+            }.show()
+        }
+        share(R.id.send) { text ->
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, link), getString(R.string.send_link)))
-        } }
-        button(R.id.copy, record.linkAttempted) { withLink(item) { link ->
+                .putExtra(Intent.EXTRA_TEXT, text), getString(R.string.send_link)))
+        }
+        share(R.id.copy) { text ->
             getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
-            status.setText(R.string.link_copied)
-        } }
+                .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+            status.setText(R.string.copied)
+        }
         button(R.id.remove, true) {
             dialog = AlertDialog.Builder(this).setTitle(title(record)).setMessage(R.string.confirm_remove)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -102,13 +125,17 @@ class SharesActivity : Activity() {
         }
     }
 
-    private fun title(record: ShareRecord): String {
-        val date = record.created?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
+    private fun title(record: ShareRecord): String = record.title ?: dateAndCount(record)
+
+    private fun dateAndCount(record: ShareRecord): String {
+        val date = record.created?.let { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(it)) }
             ?: record.folder.removePrefix("Photos ").take(10)
-        return if (record.files == null) date else resources.getQuantityString(R.plurals.link_title, record.files.size, date, record.files.size)
+        val count = record.photos?.size ?: return date
+        return resources.getQuantityString(R.plurals.link_title, count, date, count)
     }
 
     private fun withLink(item: ShareManager.Item, use: (String) -> Unit) {
+        if (busy) return
         status.setText(R.string.checking_link)
         run {
             val result = manager()?.link(item.id)

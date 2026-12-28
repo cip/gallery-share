@@ -17,17 +17,25 @@ import android.util.Size
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RadioGroup
 import android.widget.TextView
 import at.cip.galleryshare.data.LinkPublisher
 import at.cip.galleryshare.data.LocalPhotoSize
+import at.cip.galleryshare.data.PhotoDate
 import at.cip.galleryshare.data.SecureConnectionStore
 import at.cip.galleryshare.data.SelectedImageName
+import at.cip.galleryshare.domain.Invitation
+import at.cip.galleryshare.domain.Language
 import at.cip.galleryshare.domain.SelectionSession
 import at.cip.galleryshare.domain.Stage
+import java.time.LocalDate
 import java.util.concurrent.Executors
 
 /** Receives photos from a gallery and shows a sheet above it to create and send one link. */
@@ -35,6 +43,9 @@ class ShareActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val thumbnails = Executors.newSingleThreadExecutor()
     private lateinit var uris: List<Uri>
+    private lateinit var options: View
+    private var suggestedTitle = ""
+    private var days = listOf(LocalDate.now())
     private lateinit var message: TextView
     private lateinit var progress: ProgressBar
     private lateinit var primary: Button
@@ -53,6 +64,7 @@ class ShareActivity : Activity() {
         super.onCreate(savedInstanceState)
         uris = selectedUris(intent)
         setContentView(R.layout.share_sheet)
+        options = findViewById(R.id.options)
         message = findViewById(R.id.message)
         progress = findViewById(R.id.progress)
         primary = findViewById(R.id.primary)
@@ -76,8 +88,13 @@ class ShareActivity : Activity() {
             sheet.translationY = sheet.height.toFloat()
             sheet.animate().translationY(0f).setDuration(200)
         }
+        showOptions()
+        findDates()
         showThumbnails()
-        if (count == 0) show(getString(R.string.unsupported)) else showStart()
+        if (count == 0) {
+            options.visibility = View.GONE
+            show(getString(R.string.unsupported))
+        } else showStart()
         registerReceiver(sent, IntentFilter(sentAction()), RECEIVER_NOT_EXPORTED)
     }
 
@@ -90,14 +107,85 @@ class ShareActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed || busy) return@runOnUiThread
                 if (ready) showStart()
-                else show(getString(R.string.setup_needed_links), R.string.set_up, ::openSettings)
+                else {
+                    options.visibility = View.GONE
+                    show(getString(R.string.setup_needed_links), R.string.set_up, ::openSettings)
+                }
             }
         }
     }
 
-    private fun showStart() = show(getString(R.string.link_explainer), R.string.create_link, ::createAndSend)
+    private fun showStart() {
+        options.visibility = View.VISIBLE
+        show(getString(R.string.link_explainer), R.string.create_link, ::createAndSend)
+    }
 
-    private fun show(text: String, first: Int? = null, onFirst: () -> Unit = {}, second: Int? = null, onSecond: () -> Unit = {}) {
+    /** Duration and languages keep the last choice. The title follows the first language until it is edited. */
+    private fun showOptions() {
+        val stored = getSharedPreferences("share_options", MODE_PRIVATE)
+        val app = Language.of(resources.configuration.locales[0].language) ?: Language.ENGLISH
+        val chosen = stored.getString("languages", null)?.split(',')?.mapNotNull(Language::of).orEmpty().ifEmpty { listOf(app) }
+        val row = findViewById<LinearLayout>(R.id.languages)
+        for (language in Language.entries) row.addView(CheckBox(this).apply {
+            text = language.label
+            isChecked = language in chosen
+            setOnCheckedChangeListener { box, _ ->
+                // Recipients always need one language.
+                if (languages().isEmpty()) box.isChecked = true else suggestTitle()
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (48 * resources.displayMetrics.density).toInt())
+            .apply { marginEnd = (12 * resources.displayMetrics.density).toInt() })
+        findViewById<RadioGroup>(R.id.duration).check(when (stored.getInt("days", 30)) {
+            7 -> R.id.days_7
+            0 -> R.id.days_0
+            else -> R.id.days_30
+        })
+        findViewById<CheckBox>(R.id.credit).isChecked = creditEnabled()
+        suggestTitle()
+    }
+
+    private fun languages(): List<Language> {
+        val row = findViewById<LinearLayout>(R.id.languages)
+        return Language.entries.filterIndexed { index, _ -> (row.getChildAt(index) as CheckBox).isChecked }
+    }
+
+    /** Suggests a title from the days the photos were taken. Without any date, today stays. */
+    private fun findDates() = thumbnails.execute {
+        val found = uris.asSequence().takeWhile { !Thread.currentThread().isInterrupted }
+            .mapNotNull { PhotoDate.day(contentResolver, it) }.toList()
+        if (found.isNotEmpty()) runOnUiThread {
+            if (isFinishing || isDestroyed || busy) return@runOnUiThread
+            days = found
+            suggestTitle()
+        }
+    }
+
+    private fun suggestTitle() {
+        val field = findViewById<EditText>(R.id.share_title)
+        val current = field.text.toString()
+        if (current.isNotEmpty() && current != suggestedTitle) return
+        suggestedTitle = Invitation.defaultTitle(languages().first(), days.min(), days.max())
+        field.setText(suggestedTitle)
+    }
+
+    private fun invitation(): Invitation {
+        val today = LocalDate.now()
+        val days = when (findViewById<RadioGroup>(R.id.duration).checkedRadioButtonId) {
+            R.id.days_7 -> 7
+            R.id.days_0 -> 0
+            else -> 30
+        }
+        val languages = languages()
+        getSharedPreferences("share_options", MODE_PRIVATE).edit().putInt("days", days)
+            .putBoolean("credit", findViewById<CheckBox>(R.id.credit).isChecked)
+            .putString("languages", languages.joinToString(",") { it.code }).apply()
+        val title = Invitation.cleanTitle(findViewById<EditText>(R.id.share_title).text.toString())
+            .ifEmpty { Invitation.defaultTitle(languages.first(), this.days.min(), this.days.max()) }
+        return Invitation(title, if (days == 0) null else today.plusDays(days.toLong()), languages)
+    }
+
+    private fun show(text: String, first: Int? = null, onFirst: () -> Unit = {}, second: Int? = null, onSecond: () -> Unit = {},
+                     third: Int? = null, onThird: () -> Unit = {}) {
         message.text = text
         progress.visibility = if (busy) View.VISIBLE else View.GONE
         fun set(button: Button, label: Int?, action: () -> Unit) {
@@ -108,6 +196,7 @@ class ShareActivity : Activity() {
         }
         set(primary, first, onFirst)
         set(secondary, second, onSecond)
+        set(findViewById(R.id.tertiary), third, onThird)
     }
 
     private fun setBusy(value: Boolean) {
@@ -120,6 +209,9 @@ class ShareActivity : Activity() {
     private fun createAndSend() {
         if (busy || isFinishing) return
         stopped = false
+        val invitation = invitation()
+        currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
+        options.visibility = View.GONE
         setBusy(true)
         progress.isIndeterminate = true
         show(getString(R.string.link_checking), second = android.R.string.cancel, onSecond = {
@@ -129,7 +221,7 @@ class ShareActivity : Activity() {
             message.setText(R.string.stopping)
         })
         worker.execute {
-            val (text, link) = createLink(uris) { step, done, total ->
+            val (text, link) = createLink(uris, invitation) { step, done, total ->
                 runOnUiThread {
                     if (stopped || !busy) return@runOnUiThread
                     message.text = step
@@ -142,15 +234,17 @@ class ShareActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 setBusy(false)
                 if (link == null) {
+                    options.visibility = View.VISIBLE
                     show(text, R.string.try_again, ::createAndSend)
                     return@runOnUiThread
                 }
-                show(text, R.string.send_link, { sendLink(link) }, R.string.copy_link, {
-                    getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
-                    message.setText(R.string.link_copied)
-                })
-                if (hasWindowFocus()) sendLink(link)
+                findViewById<TextView>(R.id.title).text = invitation.title
+                show(text, R.string.send_with_text, { send(invitation.message(uris.size, link, creditEnabled())) },
+                    R.string.send_only_link, { send(link) }, R.string.copy_link, {
+                        getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), link))
+                        message.setText(R.string.link_copied)
+                    })
             }
         }
     }
@@ -162,11 +256,11 @@ class ShareActivity : Activity() {
 
     private fun sentAction() = "$packageName.LINK_SENT"
 
-    private fun sendLink(link: String) {
+    private fun send(text: String) {
         val callback = PendingIntent.getBroadcast(this, 0, Intent(sentAction()).setPackage(packageName),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         startActivity(Intent.createChooser(
-            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link),
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
             getString(R.string.send_link), callback.intentSender))
     }
 
@@ -207,7 +301,7 @@ class ShareActivity : Activity() {
     }
 
     /** Runs on the worker. Returns the message to show and the link once it is complete and public. */
-    private fun createLink(uris: List<Uri>, progress: (String, Int, Int) -> Unit): Pair<String, String?> {
+    private fun createLink(uris: List<Uri>, invitation: Invitation, progress: (String, Int, Int) -> Unit): Pair<String, String?> {
         fun text(id: Int) = getString(id) to null
         val store = SecureConnectionStore(this)
         val settings = store.load() ?: return text(R.string.setup_needed_links)
@@ -225,7 +319,7 @@ class ShareActivity : Activity() {
         val session = LinkPublisher(settings, store.journal())
         publisher = session
         if (stopped) return text(R.string.link_cancelled)
-        val outcome = session.publish(photos) { state ->
+        val outcome = session.publish(photos, invitation) { state ->
             when (state.stage) {
                 Stage.CHECKING -> progress(getString(R.string.link_checking), 0, 0)
                 Stage.READY -> progress(getString(R.string.link_copying, 1, state.selected.size), 0, state.selected.size)
@@ -239,7 +333,8 @@ class ShareActivity : Activity() {
         return when (outcome) {
             is LinkPublisher.Outcome.Shared -> listOfNotNull(
                 resources.getQuantityString(R.plurals.link_ready, outcome.count, outcome.count),
-                outcome.link.expires?.let { getString(R.string.link_expires, it) }
+                invitation.until?.let { getString(R.string.online_until, it) }
+                    ?: outcome.link.expires?.let { getString(R.string.link_expires, it) }
             ).joinToString("\n") to outcome.link.url
             is LinkPublisher.Outcome.Unresolved -> listOfNotNull(
                 outcome.missing.takeIf { it.isNotEmpty() }?.let { getString(R.string.link_missing, it.joinToString()) },

@@ -54,6 +54,12 @@ class ShareManager(
                 journal.remove(id)
                 return@locked Result.MovedRevoked
             }
+            // An interrupted start can leave the app folder without the titled folder.
+            if (record.title != null) {
+                val rest = cloud.list(ShareFolders.appFolder(record.folder))
+                if (!rest.isNullOrEmpty()) return@locked Result.FolderKept
+                if (rest != null) cloud.deleteFolder(record.folder)
+            }
         } else {
             cloud.removeLinks(record.folder)
             // List again after revocation, directly before the only delete.
@@ -62,9 +68,11 @@ class ShareManager(
                 // Without a file list, only delete what is demonstrably a copy of an existing original.
                 else present.isEmpty() || cloud.findSources(present.map { LinkPublisher.Photo(it.key, it.value) })
                     .sources.values.all { it is ShareClient.Source.Verified || it is ShareClient.Source.Ambiguous }
-            if (!owned) return@locked Result.FolderKept
+            val alone = record.title == null ||
+                cloud.list(ShareFolders.appFolder(record.folder))?.keys == setOf(record.title)
+            if (!owned || !alone) return@locked Result.FolderKept
             cloud.deleteFolder(record.folder)
-            if (cloud.list(record.folder) != null) throw ShareStopped(ShareFailure.INCOMPLETE)
+            if (cloud.list(ShareFolders.appFolder(record.folder)) != null) throw ShareStopped(ShareFailure.INCOMPLETE)
         }
         journal.remove(id)
         Result.Removed

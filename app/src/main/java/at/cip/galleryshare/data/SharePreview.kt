@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 class SharePreview(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     /** Image bytes, or null if the server offers no preview. */
     fun load(record: ShareRecord): ByteArray? = try {
-        val name = record.files?.keys?.minOrNull()
+        val name = record.photos?.firstOrNull()
         if (name == null || !record.belongsTo(settings)) null else {
             val target = settings.copy(shareDirectory = record.destination ?: settings.shareDirectory)
             val path = ShareFolders(target).shareFile(record.folder, name)

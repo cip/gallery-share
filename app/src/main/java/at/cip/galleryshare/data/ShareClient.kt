@@ -1,5 +1,6 @@
 package at.cip.galleryshare.data
 
+import at.cip.galleryshare.domain.Invitation
 import at.cip.galleryshare.domain.PathSafety
 import okhttp3.Call
 import okhttp3.ConnectionPool
@@ -20,6 +21,7 @@ import java.net.URI
 import java.net.UnknownHostException
 import java.text.Normalizer
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -50,8 +52,14 @@ class ShareFolders(settings: NextcloudSettings) {
     fun destinationSteps(): List<String> =
         destination.drop(1).split('/').runningFold("") { path, name -> "$path/$name" }.drop(1)
 
+    /**
+     * [folder] is a random app folder, optionally followed by the titled folder that recipients see.
+     * Shares from earlier versions have no titled folder.
+     */
     fun shareFolder(folder: String): String {
-        require(FOLDER.matches(folder))
+        val title = folder.substringAfter('/', "")
+        require(FOLDER.matches(appFolder(folder)))
+        require('/' !in folder || title.isNotEmpty() && title == Invitation.cleanTitle(title))
         return safety.requireShareChild("$destination/$folder")
     }
 
@@ -59,7 +67,9 @@ class ShareFolders(settings: NextcloudSettings) {
         safety.requireShareChild(requireNotNull(PhotoReadOnlyMatcher.candidate(shareFolder(folder), nfc(name))))
 
     companion object {
-        private const val README = "Readme.md"
+        const val README = "Readme.md"
+        /** The random folder that proves ownership. */
+        fun appFolder(folder: String) = folder.substringBefore('/')
         private const val MARKER = ".gallery-share.json"
 
         /** Whether this app could have put [name] into the share folder. */
@@ -72,7 +82,7 @@ class ShareFolders(settings: NextcloudSettings) {
 enum class ShareFailure {
     SETUP, OFFLINE, CERTIFICATE, NOT_NEXTCLOUD, UNAVAILABLE, SIGN_IN, DENIED,
     EMPTY, LIMIT, SOURCE_MISSING, SOURCE_FOLDER, TOO_MANY_MATCHES, DESTINATION_MISSING, DESTINATION_FOREIGN, NO_SPACE, SOURCE_CHANGED, INCOMPLETE,
-    LINK_DENIED, NOT_PUBLIC, NETWORK, CANCELLED
+    LINK_DENIED, DURATION, NOT_PUBLIC, NETWORK, CANCELLED
 }
 
 /** [detail] holds only the request method and a status or error type, never addresses or names. */
@@ -101,8 +111,8 @@ data class PublicLink(val url: String, val expires: String?)
 /**
  * The only component that writes to Nextcloud. It can create a folder, COPY a verified source version
  * into it without overwriting, and create a read-only link. DELETE is limited to such links and
- * folders, never the share folder itself or a photo folder. The only uploads are a fixed Readme and marker
- * in the share folder. It never uploads photos and has no MOVE.
+ * folders, never the share folder itself or a photo folder. The only uploads are a Readme and marker
+ * in the share folder and a Readme next to the copies. It never uploads photos and has no MOVE.
  */
 class ShareClient(private val settings: NextcloudSettings, private val http: OkHttpClient = defaultClient) {
     // Setup checks also run without test folders. Every write goes through this policy.
@@ -260,8 +270,17 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         send(dav(path).header("If-None-Match", "*").put(body).build()) { if (it.code != 412) expect(it, 201) }
     }
 
-    fun createFolder(folder: String) =
-        send(dav(folders.shareFolder(folder)).method("MKCOL", null).build()) { expect(it, 201) }
+    /** Creates the app folder and the titled folder in it. An interrupted attempt can be repeated. */
+    fun createFolder(folder: String) {
+        for (step in listOf(ShareFolders.appFolder(folder), folder).distinct()) {
+            val path = folders.shareFolder(step)
+            if (step == folder || !folderExists(path)) send(dav(path).method("MKCOL", null).build()) { expect(it, 201) }
+        }
+    }
+
+    /** Puts instructions for recipients next to the copies. */
+    fun writeNote(folder: String, text: String) =
+        putNew(folders.shareFile(folder, ShareFolders.README), "text/markdown; charset=utf-8", text)
 
     fun copy(source: Source.Verified, folder: String) {
         val target = address(folders.shareFile(folder, source.path.substringAfterLast('/'))).first
@@ -313,7 +332,7 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
      * folder name or by the recorded address.
      */
     private fun movedLinks(folder: String, url: String?) = links(null).filter {
-        it.getString("path").substringAfterLast('/') == folder || url != null && it.getString("url") == url
+        ShareFolders.appFolder(folder) in it.getString("path").split('/') || url != null && it.getString("url") == url
     }
 
     fun hasMovedLink(folder: String, url: String?) = movedLinks(folder, url).isNotEmpty()
@@ -329,11 +348,17 @@ class ShareClient(private val settings: NextcloudSettings, private val http: OkH
         send(authorized(ocs().addPathSegment(id).build()).header("OCS-APIRequest", "true").delete().build(), ::ocsResult)
     }
 
-    fun deleteFolder(folder: String) = send(dav(folders.shareFolder(folder)).delete().build()) { expect(it, 204) }
+    /** Deletes the whole app folder of a share. */
+    fun deleteFolder(folder: String) = send(dav(folders.shareFolder(ShareFolders.appFolder(folder))).delete().build()) { expect(it, 204) }
 
-    fun createLink(folder: String) {
+    /**
+     * [until] is the last full day online. Servers may end a link at the start of its expiration date,
+     * so the following day is requested.
+     */
+    fun createLink(folder: String, until: LocalDate?) {
         val form = FormBody.Builder().add("path", folders.shareFolder(folder)).add("shareType", "3")
-            .add("permissions", "1").add("publicUpload", "false").build()
+            .add("permissions", "1").add("publicUpload", "false")
+            .apply { if (until != null) add("expireDate", until.plusDays(1).toString()) }.build()
         send(authorized(ocs().build()).header("OCS-APIRequest", "true").post(form).build(), ::ocsResult)
     }
 

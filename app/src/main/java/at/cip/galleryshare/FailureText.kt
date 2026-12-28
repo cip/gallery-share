@@ -23,6 +23,7 @@ internal fun ShareFailure.text(): Int = when (this) {
     ShareFailure.SOURCE_CHANGED -> R.string.link_source_changed
     ShareFailure.INCOMPLETE -> R.string.link_incomplete
     ShareFailure.LINK_DENIED -> R.string.link_denied
+    ShareFailure.DURATION -> R.string.link_duration
     ShareFailure.NOT_PUBLIC -> R.string.link_not_public
     ShareFailure.NETWORK -> R.string.link_network
     ShareFailure.CANCELLED -> R.string.link_cancelled
@@ -31,3 +32,7 @@ internal fun ShareFailure.text(): Int = when (this) {
 /** Adds the technical cause where the explanation alone cannot name it. */
 internal fun Context.withDetail(message: Int, detail: String): String =
     if (detail.isEmpty()) getString(message) else getString(message) + "\n" + getString(R.string.technical_detail, detail)
+
+/** Whether messages mention this app. Chosen in the share sheet and kept. */
+internal fun Context.creditEnabled(): Boolean =
+    getSharedPreferences("share_options", Context.MODE_PRIVATE).getBoolean("credit", true)

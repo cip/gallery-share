@@ -1,6 +1,8 @@
 package at.cip.galleryshare.data
 
 import at.cip.galleryshare.data.LinkPublisher.Outcome
+import at.cip.galleryshare.domain.Invitation
+import at.cip.galleryshare.domain.Language
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -15,6 +17,7 @@ import org.junit.Test
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.time.LocalDate
 import java.util.Random
 
 /** Stateful provider model. It checks the safety invariants on every request it receives. */
@@ -28,6 +31,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
     private var linkCount = 0
     var reportedPermissions = 17
     var publicStatus = 200
+    var maxExpiration: String? = null
     var searchStatus = 207
     var creatable = emptySet<String>()
     /** Files directly in a share folder, such as the marker. */
@@ -70,7 +74,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 else if (path in folders) Triple(207, listing(path, request.header("Depth")!!), null)
                 else Triple(404, "", null)
             "MKCOL" -> {
-                assertTrue(path, path.startsWith("/Test/Shares/Photos ") || path in creatable)
+                assertTrue(path, path.matches(Regex("/Test/Shares/Photos [^/]+(/Oma 80)?")) || path in creatable)
                 if (path.substringBeforeLast('/').let { it.isNotEmpty() && it !in folders }) return Triple(409, "", null)
                 if (folders.add(path)) Triple(201, "", null) else Triple(405, "", null)
             }
@@ -79,7 +83,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 assertEquals("F", request.header("Overwrite"))
                 val target = path(java.net.URI(request.header("Destination")!!).rawPath)
                 val folder = target.substringBeforeLast('/')
-                assertTrue(folder.startsWith("/Test/Shares/Photos ") && folder in folders)
+                assertTrue(folder, folder.matches(Regex("/Test/Shares/Photos [^/]+/Oma 80")) && folder in folders)
                 assertTrue("write below a published link", links.none { it.getString("path") == folder })
                 val content = sources[path] ?: return Triple(404, "", null)
                 if (request.header("If-Match") != etag(content) || target in copies) return Triple(412, "", null)
@@ -90,15 +94,17 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 assertTrue(path, path.substringAfterLast('/') in listOf("Readme.md", ".gallery-share.json"))
                 assertEquals("*", request.header("If-None-Match"))
                 if (path.substringBeforeLast('/') !in folders) return Triple(409, "", null)
-                if (path in rootFiles) return Triple(412, "", null)
-                rootFiles[path] = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                if (path in rootFiles || path in copies) return Triple(412, "", null)
+                assertTrue("write below a published link", links.none { it.getString("path") == path.substringBeforeLast('/') })
+                val text = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                if (path.endsWith("/Oma 80/Readme.md")) copies[path] = text else rootFiles[path] = text
                 Triple(201, "", null)
             }
             "GET" -> rootFiles[path]?.let { Triple(200, it, null) } ?: Triple(404, "", null)
             "DELETE" -> {
                 assertTrue(path, path.matches(Regex("/Test/Shares/Photos [^/]+")))
-                assertTrue("deleted below a live link", links.none { it.getString("path") == path })
-                if (!folders.remove(path)) Triple(404, "", null) else {
+                assertTrue("deleted below a live link", links.none { it.getString("path").startsWith(path) })
+                if (!folders.removeAll { it == path || it.startsWith("$path/") }) Triple(404, "", null) else {
                     copies.keys.removeAll { it.startsWith("$path/") }
                     Triple(204, "", null)
                 }
@@ -138,10 +144,10 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
             assertEquals("3", form["shareType"])
             assertEquals("1", form["permissions"])
             val folder = form.getValue("path")
-            assertEquals("partial set published", expected, files(folder).keys)
+            assertEquals("partial set published", expected + "Readme.md", files(folder).keys)
             JSONObject().put("id", "${++linkCount}").put("share_type", 3).put("path", folder)
                 .put("permissions", reportedPermissions).put("password", JSONObject.NULL).put("hide_download", 0)
-                .put("expiration", JSONObject.NULL).put("url", "https://example.org/nc/s/token$linkCount")
+                .put("expiration", form["expireDate"]?.let { maxExpiration ?: it }?.plus(" 00:00:00") ?: JSONObject.NULL).put("url", "https://example.org/nc/s/token$linkCount")
                 .also(links::add)
         }
         return JSONObject().put("ocs", JSONObject().put("meta", JSONObject().put("statuscode", 200)).put("data", data)).toString()
@@ -151,7 +157,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
         val href = "/nc/remote.php/dav/files/user" + path.split('/')
             .joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val type = if (content == null) "<d:resourcetype><d:collection/></d:resourcetype>" else
-            "<d:resourcetype/><d:getcontentlength>${content.length}</d:getcontentlength>" +
+            "<d:resourcetype/><d:getcontentlength>${content.toByteArray().size}</d:getcontentlength>" +
                 "<d:getetag>${etag(content).replace("\"", "&quot;")}</d:getetag>"
         return "<d:response><d:href>$href</d:href><d:propstat><d:prop>$type</d:prop>" +
             "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
@@ -186,6 +192,10 @@ class LinkPublisherTest {
     private fun publisher(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings) = LinkPublisher(
         settings, journal, OkHttpClient.Builder().followRedirects(false).addInterceptor(cloud).build()
     ) { "Photos 2026-12-27 %016x".format(++folderCount) }
+
+    private val invitation = Invitation("Oma 80", LocalDate.of(2027, 1, 27), listOf(Language.GERMAN, Language.SPANISH))
+    private fun LinkPublisher.publish(photos: List<LinkPublisher.Photo>) = publish(photos, invitation)
+    private fun photosIn(folder: String) = cloud.files(folder).keys - "Readme.md"
 
     private fun manager(cloud: FakeNextcloud = this.cloud, settings: NextcloudSettings = this.settings) =
         ShareManager(settings, journal, OkHttpClient.Builder().followRedirects(false).addInterceptor(cloud).build())
@@ -277,7 +287,7 @@ class LinkPublisherTest {
         val nested = settings.copy(sourceDirectory = "/Test/Photos\n/Test/Photos/2026")
         cloud.folders.add("/Test/Photos/2026")
         assertTrue(publisher(settings = nested).publish(photos) is Outcome.Shared)
-        assertEquals(names.toSet(), cloud.files(cloud.links.single().getString("path")).keys)
+        assertEquals(names.toSet(), photosIn(cloud.links.single().getString("path")))
         assertEquals(before, cloud.sources)
     }
 
@@ -348,11 +358,11 @@ class LinkPublisherTest {
         val before = cloud.sources.toMap()
         publisher().publish(photos)
         publisher().publish(photos.take(2).also { cloud.expected = it.map(LinkPublisher.Photo::name).toSet() })
-        val item = manager().overview().items.single { it.record.files!!.size == 3 }
+        val item = manager().overview().items.single { it.record.photos!!.size == 3 }
         assertEquals("https://example.org/nc/s/token1", (manager().link(item.id) as ShareManager.Result.Link).link.url)
         assertEquals(ShareManager.Result.Removed, manager().remove(item.id))
         assertEquals(listOf("2"), cloud.links.map { it.getString("id") })
-        assertEquals(2, cloud.copies.size)
+        assertEquals(3, cloud.copies.size)
         assertEquals(before, cloud.sources)
         assertEquals(1, manager().overview().items.size)
         cloud.expected = names.toSet()
@@ -366,7 +376,7 @@ class LinkPublisherTest {
         val item = manager().overview().items.single()
         assertEquals(ShareManager.Result.FolderKept, manager().remove(item.id))
         assertTrue(cloud.links.isEmpty())
-        assertEquals(4, cloud.files(folder).size)
+        assertEquals(5, cloud.files(folder).size)
         assertEquals(ShareManager.Result.NoLink, manager().link(item.id))
         cloud.copies.remove("$folder/mine.jpg")
         assertEquals(ShareManager.Result.Removed, manager().remove(item.id))
@@ -387,7 +397,7 @@ class LinkPublisherTest {
             assertEquals(ShareManager.Result.Moved, manager().link(id))
             assertEquals(ShareManager.Result.MovedRevoked, manager().remove(id))
             assertTrue(cloud.links.isEmpty() && jobs.isEmpty())
-            assertEquals(3, cloud.files(moved).size)
+            assertEquals(4, cloud.files(moved).size)
         }
     }
 
@@ -405,7 +415,14 @@ class LinkPublisherTest {
         publisher().publish(photos)
         val id = jobs.keys.single()
         val record = ShareRecord.decode(jobs.getValue(id))
-        jobs[id] = """{"folder":"${record.folder}","linkAttempted":true}"""
+        // Earlier versions had neither a titled folder nor a Readme.
+        val folder = "/Test/Shares/${record.folder}"
+        val old = folder.substringBeforeLast('/')
+        cloud.copies.remove("$folder/Readme.md")
+        cloud.files(folder).forEach { (name, content) -> cloud.copies.remove("$folder/$name"); cloud.copies["$old/$name"] = content }
+        cloud.folders.remove(folder)
+        cloud.links.single().put("path", old)
+        jobs[id] = """{"folder":"${old.substringAfterLast('/')}","linkAttempted":true}"""
         val original = cloud.sources.remove("/Test/Photos/a b.jpg")!!
         assertEquals(ShareManager.Result.FolderKept, manager().remove(id))
         assertEquals(3, cloud.copies.size)
@@ -447,6 +464,38 @@ class LinkPublisherTest {
         }
     }
 
+    @Test fun recipientsSeeTheTitleAndTheLinkEndsAfterThePromisedDay() {
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        val link = cloud.links.single()
+        assertEquals("Oma 80", link.getString("path").substringAfterLast('/'))
+        assertEquals("2027-01-28 00:00:00", link.getString("expiration"))
+        val record = manager().overview().items.single().record
+        assertEquals(invitation, record.invitation)
+        assertEquals(names.sorted(), record.photos)
+        assertFalse(record.expired(LocalDate.of(2027, 1, 27)))
+        assertTrue(record.expired(LocalDate.of(2027, 1, 28)))
+        // Another title is another share, and the first one stays.
+        assertTrue(publisher().publish(photos.take(3), invitation) is Outcome.Shared)
+        assertEquals(1, cloud.links.size)
+    }
+
+    @Test fun shorterServerLimitIsNotOfferedWithAWrongDate() {
+        cloud.maxExpiration = "2027-01-05"
+        assertEquals(ShareFailure.DURATION, failure(publisher().publish(photos)))
+        assertEquals(ShareFailure.DURATION, failure(publisher().publish(photos)))
+        assertEquals(ShareManager.Result.Removed, manager().remove(jobs.keys.single()))
+        assertTrue(cloud.links.isEmpty() && cloud.copies.isEmpty())
+    }
+
+    @Test fun removalKeepsFilesNextToTheTitledFolder() {
+        publisher().publish(photos)
+        val outer = cloud.links.single().getString("path").substringBeforeLast('/')
+        cloud.copies["$outer/mine.jpg"] = "mine"
+        assertEquals(ShareManager.Result.FolderKept, manager().remove(jobs.keys.single()))
+        assertEquals("mine", cloud.copies["$outer/mine.jpg"])
+        assertTrue(cloud.links.isEmpty())
+    }
+
     @Test fun missingOrEditedPhotosChangeNothingUntilSynced() {
         val path = "/Test/Photos/a b.jpg"
         val original = cloud.sources.remove(path)!!
@@ -468,7 +517,7 @@ class LinkPublisherTest {
     @Test fun unexpectedFilesAreNeverPublishedAndRetryUsesAnotherFolder() {
         cloud.fault = { if (it.method == "POST") FakeNextcloud.Fault.DROP_REQUEST else FakeNextcloud.Fault.NONE }
         assertEquals(ShareFailure.NETWORK, failure(publisher().publish(photos)))
-        val first = cloud.folders.single { it.startsWith("/Test/Shares/") }
+        val first = cloud.folders.single { it.endsWith("/Oma 80") }
         cloud.copies["$first/unrelated.jpg"] = "unrelated"
         cloud.fault = { FakeNextcloud.Fault.NONE }
         assertTrue(publisher().publish(photos) is Outcome.Shared)
@@ -542,7 +591,8 @@ class LinkPublisherTest {
             assertTrue("seed $seed: $outcome", outcome is Outcome.Shared)
             assertEquals("seed $seed", before, cloud.sources)
             for (link in cloud.links) {
-                assertEquals("seed $seed", before.mapKeys { it.key.substringAfterLast('/') }, cloud.files(link.getString("path")))
+                assertEquals("seed $seed", before.mapKeys { it.key.substringAfterLast('/') } + ("Readme.md" to invitation.readme()),
+                    cloud.files(link.getString("path")))
             }
         }
     }

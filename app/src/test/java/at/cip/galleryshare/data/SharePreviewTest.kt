@@ -41,7 +41,7 @@ class SharePreviewTest {
     }
 
     @Test fun unsafeRecordsNeverReachTheNetwork() {
-        for (bad in listOf(record.copy(folder = "../Photos"), record.copy(destination = "/Photos/x"),
+        for (bad in listOf(record.copy(folder = "../Photos"), record.copy(folder = record.folder + "/../x"), record.copy(folder = record.folder + "/a/b"), record.copy(destination = "/Photos/x"),
             record.copy(files = mapOf("../a.jpg" to 1L)), record.copy(files = null), record.copy(username = "bob")))
             assertNull(preview().load(bad))
         assertNull(preview(settings = settings.copy(server = "http://example.org")).load(record))

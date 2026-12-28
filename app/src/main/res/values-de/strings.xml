@@ -25,7 +25,6 @@
     <string name="link_no_space">In Nextcloud ist nicht genug Platz für die Kopien.</string>
     <string name="link_source_changed">Ein Foto wurde während des Kopierens in Nextcloud geändert. Versuche es erneut.</string>
     <string name="link_incomplete">Es sind nicht alle Kopien vollständig, deshalb wurde kein Link erstellt. Versuche es erneut.</string>
-    <string name="link_denied">Nextcloud hat keinen öffentlichen Link erlaubt. Prüfe, ob öffentliche Links erlaubt sind oder ein Passwort brauchen.</string>
     <string name="link_not_public">Der Link öffnet sich nicht ohne Anmeldung und wird deshalb nicht angeboten. Prüfe seine Einstellungen in Nextcloud.</string>
     <string name="link_network">Nextcloud hat nicht wie erwartet geantwortet. Tippe erneut auf „Link erstellen“, um sicher fortzufahren.</string>
     <string name="link_cancelled">Abgebrochen. In deinem Share-Ordner können Kopien liegen. Tippe auf „Link erstellen“, um fortzufahren.</string>
@@ -119,4 +118,20 @@
     <string name="send">Senden</string>
     <string name="copy">Kopieren</string>
     <string name="stopping">Wird beendet…</string>
+    <string name="title_label">Titel für Empfänger</string>
+    <string name="duration_label">Online für</string>
+    <string name="days_7">7 Tage</string>
+    <string name="days_30">30 Tage</string>
+    <string name="days_0">Ohne Ablauf</string>
+    <string name="language_label">Sprache für Empfänger</string>
+    <string name="online_until">Online bis %1$s.</string>
+    <string name="expired">Abgelaufen. Die Kopien liegen noch in Nextcloud, bis du den Eintrag löschst.</string>
+    <string name="link_duration">Dein Server beendet Links früher als ausgewählt, deshalb wird dieser nicht angeboten. Wähle eine kürzere Dauer. Löschen kannst du den Link unter „Meine Links“.</string>
+    <string name="link_denied">Nextcloud hat diesen Link nicht erlaubt. Prüfe, ob öffentliche Links erlaubt sind, ein Passwort brauchen oder nur kürzer online bleiben dürfen.</string>
+    <string name="send_with_text">Text und Link senden</string>
+    <string name="send_only_link">Nur Link senden</string>
+    <string name="text_and_link">Text und Link</string>
+    <string name="only_link">Nur Link</string>
+    <string name="copied">Kopiert.</string>
+    <string name="credit">Hinweis auf Gallery Share in der Nachricht</string>
 </resources>
