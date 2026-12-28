@@ -28,9 +28,10 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
 
     /**
      * Nextcloud shows this file above the photos. On phones it cuts off long lines and indents lists,
-     * so every line is short. The notices come first in every language.
+     * so every line is short. The notices come first in every language. [link] is the public address,
+     * which offers all photos as one ZIP file below "/download".
      */
-    fun readme(): String = (languages.map(::shortNotice) + languages.map(::help)).joinToString("\n\n", postfix = "\n") { block ->
+    fun readme(link: String): String = (languages.map(::shortNotice) + languages.map { help(it, "$link/download") }).joinToString("\n\n", postfix = "\n") { block ->
         // Two spaces keep the line break in Markdown.
         block.trimIndent().trim().replace(Regex("(?<!\n)\n(?!\n)"), "  \n")
     }
@@ -66,13 +67,12 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
     }
 
     /** Follows the public page of Nextcloud 32 on a phone. */
-    private fun help(language: Language) = when (language) {
+    private fun help(language: Language, all: String) = when (language) {
         Language.GERMAN -> """
             **Alle Fotos speichern**
-            ① Kästchen über der Liste antippen
-            ② „Herunterladen“ antippen
-            ③ ZIP-Datei öffnen
-            ④ „Entpacken“ antippen
+            ① [Alle Fotos herunterladen]($all)
+            ② ZIP-Datei öffnen
+            ③ „Entpacken“ antippen
 
             **Nur ein Foto speichern**
             ① ••• neben dem Foto antippen
@@ -82,10 +82,9 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         """
         Language.SPANISH -> """
             **Guardar todas las fotos**
-            ① Marca la casilla sobre la lista
-            ② Toca «Descargar»
-            ③ Abre el archivo ZIP
-            ④ Toca «Extraer»
+            ① [Descargar todas las fotos]($all)
+            ② Abre el archivo ZIP
+            ③ Toca «Extraer»
 
             **Guardar solo una foto**
             ① Toca ••• junto a la foto
@@ -95,10 +94,9 @@ data class Invitation(val title: String, val until: LocalDate?, val languages: L
         """
         Language.ENGLISH -> """
             **Save all photos**
-            ① Tick the box above the list
-            ② Tap “Download”
-            ③ Open the ZIP file
-            ④ Tap “Extract”
+            ① [Download all photos]($all)
+            ② Open the ZIP file
+            ③ Tap “Extract”
 
             **Save just one photo**
             ① Tap ••• next to the photo

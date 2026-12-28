@@ -18,12 +18,12 @@ class InvitationTest {
     }
 
     @Test fun readmeStartsWithEveryNoticeAndFitsOnPhones() {
-        val blocks = Invitation("Oma 80", LocalDate.of(2027, 9, 27), Language.entries).readme().split("\n\n")
+        val blocks = Invitation("Oma 80", LocalDate.of(2027, 9, 27), Language.entries).readme("https://example.org/s/token").split("\n\n")
         assertTrue(blocks.take(3).all { "2027" in it })
-        assertTrue(blocks[3].startsWith("**Alle Fotos speichern**  \n① "))
+        assertTrue(blocks[3].startsWith("**Alle Fotos speichern**  \n① [Alle Fotos herunterladen](https://example.org/s/token/download)"))
         for (month in 1L..12) for (until in listOf(null, day.withDayOfMonth(28).plusMonths(month)))
-            for (line in Invitation("Oma 80", until, Language.entries).readme().lines()) {
-                val text = line.replace("*", "").trim()
+            for (line in Invitation("Oma 80", until, Language.entries).readme("https://example.org/s/token").lines()) {
+                val text = line.replace("*", "").replace(Regex("\\(https[^)]*\\)"), "").trim()
                 assertTrue(text, text.length <= 36)
             }
     }

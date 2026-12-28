@@ -95,9 +95,12 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
                 assertEquals("*", request.header("If-None-Match"))
                 if (path.substringBeforeLast('/') !in folders) return Triple(409, "", null)
                 if (path in rootFiles || path in copies) return Triple(412, "", null)
-                assertTrue("write below a published link", links.none { it.getString("path") == path.substringBeforeLast('/') })
                 val text = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
-                if (path.endsWith("/Oma 80/Readme.md")) copies[path] = text else rootFiles[path] = text
+                if (path.endsWith("/Oma 80/Readme.md")) {
+                    val url = links.last { it.getString("path") == path.substringBeforeLast('/') }.getString("url")
+                    assertTrue(text, "($url/download)" in text)
+                    copies[path] = text
+                } else rootFiles[path] = text
                 Triple(201, "", null)
             }
             "GET" -> rootFiles[path]?.let { Triple(200, it, null) } ?: Triple(404, "", null)
@@ -144,7 +147,7 @@ private class FakeNextcloud(names: List<String>) : Interceptor {
             assertEquals("3", form["shareType"])
             assertEquals("1", form["permissions"])
             val folder = form.getValue("path")
-            assertEquals("partial set published", expected + "Readme.md", files(folder).keys)
+            assertEquals("partial set published", expected, files(folder).keys)
             JSONObject().put("id", "${++linkCount}").put("share_type", 3).put("path", folder)
                 .put("permissions", reportedPermissions).put("password", JSONObject.NULL).put("hide_download", 0)
                 .put("expiration", form["expireDate"]?.let { maxExpiration ?: it }?.plus(" 00:00:00") ?: JSONObject.NULL).put("url", "https://example.org/nc/s/token$linkCount")
@@ -479,6 +482,30 @@ class LinkPublisherTest {
         assertEquals(1, cloud.links.size)
     }
 
+    @Test fun lostReadmeIsAddedToTheSameLinkBeforeItIsOffered() {
+        for (fault in listOf(FakeNextcloud.Fault.DROP_REQUEST, FakeNextcloud.Fault.DROP_RESPONSE)) {
+            cloud.fault = { if (it.method == "PUT") fault else FakeNextcloud.Fault.NONE }
+            assertEquals(ShareFailure.NETWORK, failure(publisher().publish(photos)))
+            cloud.fault = { FakeNextcloud.Fault.NONE }
+            val link = (publisher().publish(photos) as Outcome.Shared).link.url
+            assertEquals(cloud.links.single().getString("url"), link)
+            assertEquals(4, cloud.copies.size)
+            assertEquals(ShareManager.Result.Removed, manager().remove(jobs.keys.single()))
+        }
+    }
+
+    @Test fun replacedLinkGetsANewFolderInsteadOfAStaleReadme() {
+        publisher().publish(photos)
+        val old = cloud.links.single().getString("path")
+        cloud.links.clear()
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        assertNotEquals(old, cloud.links.single().getString("path"))
+        assertEquals(2, manager().overview().items.size)
+        cloud.links.single().put("url", "https://example.org/nc/s/changed")
+        assertTrue(publisher().publish(photos) is Outcome.Shared)
+        assertEquals(3, manager().overview().items.size)
+    }
+
     @Test fun shorterServerLimitIsNotOfferedWithAWrongDate() {
         cloud.maxExpiration = "2027-01-05"
         assertEquals(ShareFailure.DURATION, failure(publisher().publish(photos)))
@@ -591,7 +618,7 @@ class LinkPublisherTest {
             assertTrue("seed $seed: $outcome", outcome is Outcome.Shared)
             assertEquals("seed $seed", before, cloud.sources)
             for (link in cloud.links) {
-                assertEquals("seed $seed", before.mapKeys { it.key.substringAfterLast('/') } + ("Readme.md" to invitation.readme()),
+                assertEquals("seed $seed", before.mapKeys { it.key.substringAfterLast('/') } + ("Readme.md" to invitation.readme(link.getString("url"))),
                     cloud.files(link.getString("path")))
             }
         }
