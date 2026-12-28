@@ -15,8 +15,7 @@ import java.util.Locale
 
 /**
  * Turns one selection into one link. Every retry first reads the server state. After a link may have
- * been created, no photo is copied into its folder again, so an existing link cannot expose a partial
- * set. Only the Readme is added then, because it contains the link. The link is offered after that.
+ * been created, its folder is never written again, so an existing link cannot expose a partial set.
  */
 class LinkPublisher(
     private val settings: NextcloudSettings,
@@ -71,17 +70,17 @@ class LinkPublisher(
         client = cloud
         if (cancelled) throw ShareStopped(ShareFailure.CANCELLED)
 
-        val expected = photos.associate { ShareFolders.nfc(it.name) to it.size }
+        val copies = photos.associate { ShareFolders.nfc(it.name) to it.size }
+        val note = invitation.readme()
+        val expected = copies + (ShareFolders.README to note.toByteArray().size.toLong())
         // Another title, date or language is another share.
         val id = jobId(photos, invitation)
         var job = journal.read(id)?.let(ShareRecord::decode)
-        if (job?.linkAttempted == true) {
-            val present = cloud.list(job.folder)
-            if (present != null && present - ShareFolders.README == expected) cloud.findLink(job.folder)?.let {
-                // A Readme for another address cannot be corrected, so such a folder is not used again.
-                if (ShareFolders.README !in present || it.url == job?.url) {
-                    return finish(cloud, id, requireNotNull(job), it, expected, invitation, present)
-                }
+        if (job?.linkAttempted == true && cloud.list(job.folder) == expected) {
+            cloud.findLink(job.folder)?.let {
+                requireDuration(it, invitation)
+                cloud.requirePublic(it)
+                return Outcome.Shared(it, photos.size)
             }
         }
 
@@ -124,6 +123,8 @@ class LinkPublisher(
             advance(Event.Copied(photo.key()))
         }
 
+        if (ShareFolders.README !in present.orEmpty()) cloud.writeNote(folder, note)
+
         if (cloud.list(folder) != expected) throw ShareStopped(ShareFailure.INCOMPLETE)
         photos.forEach { advance(Event.Verified(it.key())) }
         check(state.stage == Stage.PUBLISHING)
@@ -133,22 +134,10 @@ class LinkPublisher(
             cloud.createLink(folder, invitation.until)
             cloud.findLink(folder) ?: throw ShareStopped(ShareFailure.LINK_DENIED)
         }
-        return finish(cloud, id, job, link, expected, invitation, expected).also { advance(Event.Published(link.url)) }
-    }
-
-    /** Adds the Readme with the link if it is missing. Every step can be repeated after an interruption. */
-    private fun finish(cloud: ShareClient, id: String, job: ShareRecord, link: PublicLink, photos: Map<String, Long>,
-                       invitation: Invitation, present: Map<String, Long>): Outcome {
-        val note = invitation.readme(link.url)
-        val files = photos + (ShareFolders.README to note.toByteArray().size.toLong())
-        // Recorded before the upload, so removal recognizes the Readme in any case.
-        journal.write(id, job.copy(linkAttempted = true, url = link.url, files = files).encode())
+        journal.write(id, job.copy(linkAttempted = true, url = link.url).encode())
         requireDuration(link, invitation)
-        if (present != files) {
-            if (ShareFolders.README !in present) cloud.writeNote(job.folder, note)
-            if (cloud.list(job.folder) != files) throw ShareStopped(ShareFailure.INCOMPLETE)
-        }
         cloud.requirePublic(link)
+        advance(Event.Published(link.url))
         return Outcome.Shared(link, photos.size)
     }
 
