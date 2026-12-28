@@ -59,7 +59,6 @@ class ShareFolders(settings: NextcloudSettings) {
         safety.requireShareChild(requireNotNull(PhotoReadOnlyMatcher.candidate(shareFolder(folder), nfc(name))))
 
     companion object {
-        const val DEFAULT = "/GalleryShare"
         private const val README = "Readme.md"
         private const val MARKER = ".gallery-share.json"
 

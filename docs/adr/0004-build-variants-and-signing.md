@@ -20,6 +20,8 @@ The maintainer used a locally built debug preview every day. Its package name ca
 
 Each variant has its own name, and every variant except Release has a letter and its own background in the icon. Instrumentation tests target only Test, because test tooling can uninstall its target.
 
+Release suggests the share folder `/GalleryShare`. The others suggest their own folder below `/GalleryShareTest`, so test shares stay apart. Saved settings never change.
+
 Signing keys are never committed. The debug key is a repository secret, which pull requests from forks cannot read. The release key is a secret of the `release` environment, which only `main` can use. CI checks both certificates. Version codes are 1000 plus the run number of the one CI workflow.
 
 Release took over settings and link records from the old preview on 2026-12-28. That one-time transfer code was removed afterwards.
