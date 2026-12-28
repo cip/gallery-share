@@ -1,0 +1,27 @@
+Gallery Share contains the following third-party software.
+
+Apache License 2.0, full text below:
+
+- OkHttp 4.12.0
+  Copyright 2019 Square, Inc.
+  https://github.com/square/okhttp
+
+- Okio 3.6.0
+  Copyright 2013 Square, Inc.
+  https://github.com/square/okio
+
+- Kotlin Standard Library 2.0.21
+  Copyright 2010-2024 JetBrains s.r.o. and respective authors and developers
+  Contains code derived from GWT (Copyright 2007-08 Google Inc.) and Guava (Copyright 2011 The Guava Authors),
+  and from the Boost special math functions (Copyright Eric Ford & Hubert Holin 2001, Boost Software License 1.0,
+  https://www.boost.org/LICENSE_1_0.txt).
+  https://github.com/JetBrains/kotlin
+
+- JetBrains Java Annotations 13.0
+  Copyright 2000-2016 JetBrains s.r.o.
+  https://github.com/JetBrains/java-annotations
+
+Mozilla Public License 2.0, https://mozilla.org/MPL/2.0/:
+
+- Public Suffix List, included in OkHttp in compiled form
+  Source: https://publicsuffix.org/list/public_suffix_list.dat

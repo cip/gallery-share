@@ -13,6 +13,7 @@ import at.cip.galleryshare.data.SettingsInput
 import at.cip.galleryshare.data.SettingsInput.Kind
 import at.cip.galleryshare.data.SetupCheck
 import at.cip.galleryshare.data.ShareClient.Destination
+import at.cip.galleryshare.domain.Invitation
 import java.util.concurrent.Executors
 
 /** Connection settings are encrypted by SecureConnectionStore. */
@@ -30,6 +31,7 @@ class SettingsActivity : Activity() {
         @Suppress("DEPRECATION")
         val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         findViewById<TextView>(R.id.version).text = getString(R.string.installed_version, info.versionName, code)
+        findViewById<View>(R.id.licenses).setOnClickListener { showLicenses() }
         findViewById<View>(R.id.back).setOnClickListener { finish() }
         val server = findViewById<EditText>(R.id.server).apply { setText(saved?.server.orEmpty()) }
         val user = findViewById<EditText>(R.id.user).apply { setText(saved?.username.orEmpty()) }
@@ -145,6 +147,14 @@ class SettingsActivity : Activity() {
         check.setOnClickListener {
             startCheck(currentSettings() ?: return@setOnClickListener, "")
         }
+    }
+
+    private fun showLicenses() {
+        val texts = listOf("THIRD_PARTY_LICENSES.txt", "LICENSE")
+            .map { name -> assets.open(name).bufferedReader().use { it.readText() }.trim('\n') }
+        dialog = AlertDialog.Builder(this).setTitle(R.string.licenses)
+            .setMessage((listOf(getString(R.string.license_notice, Invitation.PROJECT)) + texts).joinToString("\n\n"))
+            .setPositiveButton(android.R.string.ok, null).show()
     }
 
     private fun describe(problem: SettingsInput.Problem): String = getString(when (problem.kind) {

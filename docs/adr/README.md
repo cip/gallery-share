@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Use an ADR when a choice affects photo safety, provider contracts, identity, persistence, recovery, architecture or release compatibility and would be costly to reverse. Routine fixes and UI wording belong in the PR. The [implementation plan](../MVP_0.2.0.md) tracks delivery; ADRs explain why a design was chosen.
+Use an ADR when a choice affects photo safety, provider contracts, identity, persistence, recovery, architecture or release compatibility and would be costly to reverse. Routine fixes and UI wording belong in the PR. The [roadmap](../ROADMAP.md) lists what is still missing; ADRs explain why a design was chosen.
 
 ## Index
 

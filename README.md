@@ -1,94 +1,65 @@
 # Gallery Share
 
-**Select photos in the gallery you already love. Share them through your own cloud in a few taps. Never move or endanger the originals.**
+**Select photos and videos in the gallery you already use. Send them as one link from your own Nextcloud. Your originals are never changed.**
 
-Gallery Share is a planned open-source Android utility for sharing a selection of existing photos via a single link, without navigating a cumbersome cloud file manager or manually moving/copying photos into share folders.
+Your photos are already in your phone's gallery and synced to Nextcloud. When someone asks for the pictures from a birthday, you should not have to find them again in a file manager, choose between copy and move, and clean up later. Gallery Share connects the Android share button with a public Nextcloud link.
 
-> **The problem we solve:** Photos are already organized in the phone's gallery and backed up to a cloud store. Someone asks for the pictures from a birthday or trip. Sharing them should take seconds, not an expedition through folders, ambiguous "move"/"copy" controls, and cleanup that could accidentally delete the originals.
+It is not another gallery, backup or sync app. Your photos must already reach Nextcloud, for example with FolderSync or the Nextcloud app.
 
-## Product promise
+## How it works
 
-1. Select multiple photos in **Samsung Gallery or another Android gallery**.
-2. Tap Android **Share** and choose Gallery Share.
-3. Gallery Share **locates the matching, already-synced photos** in the configured cloud storage, without uploading anything.
-4. If some files are not synced yet, it clearly identifies them and asks the user to run **FolderSync** (or their existing sync solution). Then tap **Check again**. No automatic sync in the MVP.
-5. It **copies** the available source files server-side into a separately configured sharing root, creates **one public link** for the resulting folder, and opens the normal Android share sheet to send that link.
-6. A share can later be removed, including its disposable copies. **The original photo hierarchy is never modified.**
+1. Select up to 100 photos and videos in your gallery and share them to Gallery Share.
+2. Check the title, how long the link stays online and the languages for the recipients.
+3. Tap **Create link**. The app finds the files in Nextcloud by name and size, and Nextcloud copies them into a separate folder. Photos and videos are neither uploaded nor downloaded.
+4. Send the link, with or without a short text. Recipients need no account and no app.
 
-The product is **not a new photo gallery**, automatic backup service, or replacement for FolderSync. It should make sharing photos dramatically easier while letting existing gallery, sync, and storage tools do their jobs.
+If a file is not in Nextcloud yet, the app names it and creates no link. Run your usual sync and try again.
 
-## Why this exists
+Opening the app itself shows **My links**: send or copy a link again, or remove one or several at once. Removing turns the link off and deletes its copies. The gear leads to the Nextcloud settings.
 
-Typical cloud file sharing starts from the storage provider's UI. People start from their **photos**. Finding the same images again in a cloud UI, collecting them into an unrelated folder, and choosing between copy and move are unnecessary steps with real data-loss risks. The current workaround is so much more difficult than sending pictures through a messenger that users avoid their own cloud altogether.
+## Install and set up
 
-We are building the missing bridge between **Android's gallery share action** and **link-based sharing from self-hosted or managed storage**.
+You need Android 8 or newer and a Nextcloud account that is allowed to create public links.
 
-## MVP scope
+1. Download the APK from the [latest release](https://github.com/cip/gallery-share/releases/latest) and open it on your phone. There is no store version yet, so Android asks for permission to install it.
+2. Open Gallery Share and tap **Set up Nextcloud**.
+3. Enter the address, your username and an app password. You create one in Nextcloud under Personal settings, Security.
+4. Enter your photo folder, for example `/Photos`. Subfolders are included. Enter several folders on separate lines.
+5. Keep the suggested share folder or enter another one outside your photo folders, then save. The app checks everything and offers to create the folder.
 
-- Android share target for multiple images (Android `ACTION_SEND_MULTIPLE`; also consider `ACTION_SEND`).
-- Minimal onboarding for a Nextcloud server, credentials, source path mapping(s), and an independent sharing root.
-- Read-only matching of selected local images to existing cloud originals; no guesses that silently select the wrong file.
-- Clear missing/ambiguous-file feedback, manual sync guidance, and retry without losing selection.
-- Server-side **COPY** from source hierarchy to a newly created share folder within the sharing root.
-- One public link to that folder, delivered via Android Sharesheet.
-- Safe cleanup of disposable share folders (separately confirmed).
-- Actionable errors, progress, cancellation, and recovery for partial failures.
-- Tests focused on safety, matching correctness, and real Android share flows.
+Leave the share folder out of your photo sync, otherwise the copies can appear in your gallery.
 
-## Out of scope for the MVP
+## Safety and privacy
 
-- Building another photo timeline, browser, editor, or photo organizer.
-- Uploading photos, implementing a second sync engine, or automatically launching FolderSync.
-- Modifying, moving, renaming, or deleting source originals.
-- A hosted backend, Nextcloud server plugin, public virtual album viewer, or cross-provider storage implementation.
-- Prematurely complex user/account provisioning.
+- The app only reads your photo folders. Copies go into the share folder only, and the app never moves files.
+- A link is offered only after all copies are complete and the link opens without signing in.
+- When removing a link, the app deletes only folders it created itself, and only if they contain nothing unexpected.
+- **Anyone with the link can see and download the files.** They are unchanged originals, including location data if present.
+- After a link expires, the copies stay in Nextcloud until you remove the entry.
+- The app connects only to the Nextcloud address you enter. It has no ads, analytics or tracking.
+- Settings are encrypted on the phone and excluded from Android backups. The app password itself gives access to your whole Nextcloud account. You can revoke it in Nextcloud at any time.
 
-## Architecture in one glance
+[Architecture and security](docs/ARCHITECTURE.md) describes the rules in detail.
 
-```text
-Android Gallery -- Android Share Intent --> Gallery Share
-                                          |
-                                          | read metadata / source mapping
-                                          v
-                                   Nextcloud via HTTPS
-                                          |
-               source photo tree (read-only by policy)
-                                          |
-                                          | server-side COPY (never MOVE)
-                                          v
-                 separate disposable sharing root (writes allowed)
-                                          |
-                                          v
-                          public folder link --> Android Sharesheet
+## Current limits
 
-FolderSync Pro (existing nightly/manual job) --> source photo tree
-```
+- Only Nextcloud is supported.
+- Two different files with the same name and exact size cannot be told apart. If a match is found in more than one place, the app stops and shows the paths.
+- The app is in English and German. Text for recipients is available in German, Spanish and English.
 
-**Source root and sharing root must be disjoint**. Their paths are configurable, and destructive operations are strictly confined to app-managed share folders under the sharing root. We must never modify the source tree, including when requests fail, are retried, or the sharing root is cleaned.
-
-Nextcloud is the **initial storage adapter**, not the product's identity. Prefer clean interfaces so that other providers can be added later without redesigning the gallery-facing UX.
-
-See [Product vision](docs/PRODUCT_VISION.md), [Architecture and security](docs/ARCHITECTURE.md), [MVP and release roadmap](docs/ROADMAP.md), and [Testing strategy](docs/TESTING.md).
-
-## Design and contribution principles
-
-- **Solve the real task:** From selected images to one shareable link with as few deliberate steps as possible.
-- **Keep existing tools:** The gallery is the UI for selecting photos; FolderSync owns synchronization.
-- **Protect the originals by construction**, not merely with warning dialogs.
-- **No silent uploads or surprise background synchronization.**
-- **Be friendly to nontechnical users:** Setup may require a few details once; everyday sharing must not.
-- **Ship a real Android app early:** Develop toward Play Store readiness, rather than a bespoke personal script.
-- **Open source:** Documentation, UX, tests, and setup must work for people who do not share the original developer's phone, storage layout, or cloud provider.
-- **Avoid premature features:** If a change doesn't improve safe and simple sharing, challenge its priority.
-
-## Status
-
-The app opens as a sheet above your gallery, finds the selected photos and videos in Nextcloud by name and size, and [creates, sends and removes links](docs/LINK_PREVIEW.md). See the [0.2.0 implementation plan](docs/MVP_0.2.0.md) for milestones and real-device acceptance criteria.
+See the [roadmap](docs/ROADMAP.md) for what is still missing before a store release.
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for implementation rules and the [architecture decision records](docs/adr/README.md) for decisions and their review workflow.
+- [AGENTS.md](AGENTS.md): rules for contributors and coding agents
+- [Product vision](docs/PRODUCT_VISION.md): what the app is for, and what it is not
+- [Build and CI](docs/BUILD_AND_CI.md), [Testing](docs/TESTING.md)
+- [Architecture decision records](docs/adr/README.md)
+
+Please report problems as [issues](https://github.com/cip/gallery-share/issues), without real photos, links, server addresses or passwords.
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Gallery Share is licensed under the [Apache License 2.0](LICENSE). The libraries it contains are listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Both are also shown in the app settings under **Licenses**.
+
+This is an independent project. It is not affiliated with Nextcloud GmbH.

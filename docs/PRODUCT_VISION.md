@@ -71,12 +71,3 @@ Sending images directly by messenger is far easier, but can be undesirable becau
 ## Anti-goals
 
 Do not drift into a full-fledged gallery, backup engine, photo editor, face recognition pipeline, or cloud drive client merely because these are interesting engineering problems. Improvements must directly serve the sharing journey or foundational safety.
-
-## Open questions
-
-- What exact metadata and URI access does Samsung Gallery provide through Android sharing?
-- What are the actual FolderSync source/remote path mappings on a user's installation?
-- Which WebDAV and OCS share APIs and permissions does IONOS Managed Nextcloud expose?
-- Can images in varied folders be matched safely without expensive full cloud scans?
-- How should duplicate filenames, edited photos, and modified EXIF metadata be handled?
-- Store distribution: Play Store first, F-Droid later, or both? Decide once implementation is stable.

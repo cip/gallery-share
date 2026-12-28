@@ -1,73 +1,73 @@
 # Architecture and security
 
+This describes the app as it is. The [ADRs](adr/README.md) explain why.
+
 ## System boundaries
 
-- **Android Gallery** owns photo selection.
-- **FolderSync or another existing tool** owns upload/synchronization of originals.
-- **Gallery Share** receives selected image URIs, identifies existing cloud originals, copies them server-side to a separate disposable root, and makes public links.
-- **Nextcloud Managed** stores files and exposes WebDAV/OCS APIs. No custom PHP, plugin, or server lifecycle management is required.
-- Optional NAS replication remains external and is not in MVP scope.
-
-## Example layout (configurable, not hard-coded)
+- The **Android gallery** owns the selection of photos and videos.
+- **FolderSync or another existing tool** uploads the originals.
+- **Gallery Share** finds the originals in Nextcloud, has the server copy them into a separate share folder and creates one public link.
+- **Nextcloud** stores the files and is used through its WebDAV and OCS interfaces. There is no server plugin and no backend of our own.
 
 ```text
-Nextcloud account:
-  /Backup/Phone/Camera/...      # SOURCE root (read-only policy)
-  /Shares/GalleryShare/...      # DESTINATION root (app-managed disposable copies)
+/Photos/2026/2026-12/...              photo folders, read only
+/GalleryShare/                        share folder
+  Readme.md, .gallery-share.json      explanation and marker
+  Photos 2026-12-28 <random>/         one app folder per share, never published itself
+    Birthday/                         published folder: copies and a Readme for recipients
 ```
 
-Source and destination may be elsewhere in the hierarchy, but neither may contain the other. More than one source mapping may be configured. Store normalized canonical paths; reject parent traversal, malicious percent-encodings, slash confusion, alternate Unicode normalization, and symlink/redirect/alias surprises where detectable. Server-side permissions are preferable as a second line of defense.
+All folders are configurable. The share folder and the photo folders must not contain each other.
 
-## Proposed Android design
+## Code
 
-Follow Android-recommended **Clean Architecture** layering:
-- **UI/presentation:** Share Intent entry, setup, matching status, retry, copy/share progress, share management.
-- **Domain:** SelectedPhoto, SourceMapping, CloudFile, MatchResult (found/missing/ambiguous), SharePlan, ShareJob; use cases for match, validate, prepare, publish, cleanup.
-- **Data/providers:** Android ContentResolver media metadata, credential storage, Nextcloud WebDAV/OCS adapter, provider-neutral interfaces.
-- Use dependency inversion and test fakes. Avoid network calls or mutating actions in composables/viewmodels without domain operations.
+| Part | Task |
+| --- | --- |
+| `SharesActivity` | Main screen: list of links, send, copy, remove one or several |
+| `ShareActivity` | Sheet above the gallery: receives the selection, creates and sends a link |
+| `SettingsActivity` | Connection, folders, setup check, licenses |
+| `domain/` | Pure rules: sharing steps (`SharingReducer`), path checks (`PathSafety`), texts for recipients |
+| `data/LinkPublisher` | Runs one share from matching to the verified link |
+| `data/ShareManager` | Lists and removes shares of the current account |
+| `data/ShareClient` | The only component that changes anything in Nextcloud |
+| `data/SecureConnectionStore` | Encrypted settings and share records |
 
-Use Android-provided content URIs; do not assume direct filesystem paths or persistent URI grants. Where gallery metadata is insufficient, ask users to resolve ambiguity instead of inventing matches.
+The user interface uses plain Android views. The only library besides the Kotlin standard library is OkHttp.
 
-## Share workflow (intended)
+## Creating a link
 
-1. Receive `ACTION_SEND_MULTIPLE` (or `ACTION_SEND`) with image and video content URIs.
-2. Validate count and MIME types; prepare a selected-photo session with stable identity while URI permission is available.
-3. Resolve expected cloud files from configured FolderSync-like path mapping plus available metadata.
-4. Verify remote existence and identity conservatively. Distinguish found / missing / ambiguous / inaccessible.
-5. For missing files: show guidance to run the existing sync tool; recheck on user command; **never upload**.
-6. Confirm a separate destination under the sharing root; reject nested/overlapping roots and unsafe paths.
-7. Create unique app-managed share folder and COPY only verified source files into it over WebDAV; **no MOVE**.
-8. Verify complete contents; only then create a public share via OCS and expose its URL.
-9. Invoke Android Sharesheet to send the link.
-10. Later allow explicit deletion of the share link and only its app-managed folder. Maintain enough bookkeeping to avoid deleting external content.
+1. Read name, size and type of every selected file while Android grants access. If the type of any file is not photo or video, stop.
+2. Find each file below the photo folders by name and exact size. Stop and name every file that is missing, different or found more than once.
+3. Record the share, then create its folder.
+4. COPY each file on the server. The observed ETag must still match, and existing files are never overwritten.
+5. Compare the complete folder with the expected names and sizes.
+6. Create a read-only link and open it once without credentials. Only then offer it.
 
-### Permissions and credentials
+A repeated attempt reads the state of the server first and continues in the same folder if it is still as expected.
 
-MVP may authenticate as the user's Nextcloud account, so **client-side policy alone is not server-side least privilege**. Clearly disclose this limitation. Prefer provider-supported scoped credentials or a dedicated account with read-only access to source and write access only to destination as an optional later hardening path; verify feasibility with managed providers. Never claim app-internal restrictions make full-account tokens harmless.
+## Removing links
 
-Do not log passwords, tokens, private URLs or photo contents. Prefer a dedicated app password/token if supported; store using Android security best practices and support revocation. Use TLS validation. Do not expose privileged credentials in public share pages.
+Links are removed one after another. For each one the app revokes the link, confirms that, lists the folder again and deletes it only if it contains nothing but the recorded files. Otherwise the folder stays and the app says so. If the server cannot be used at all, for example because it rejects the sign-in, the remaining links are not tried. A record is deleted only after the server confirmed the removal, so it can be repeated.
 
-Public link creation changes Nextcloud metadata even when source files are immutable. Cleanup is destructive **only within the explicitly designated disposable share hierarchy**.
+## Invariants
 
-### Invariants
+- **S1** All writes go strictly below the share folder.
+- **S2** Nothing below a photo folder is written, deleted, renamed, moved or overwritten.
+- **S3** Copies come only from matched originals and go only into folders created by this app.
+- **S4** Only folders recorded as created by this app are deleted, never the share folder itself.
+- **S5** A link is offered only for a complete and verified share.
+- **S6** Retries read the server state first and never overwrite.
+- **S7** Photos and videos are never uploaded, and no sync is started. The only uploads are the marker and Readme files.
+- **S8** Missing or ambiguous matches stop the share instead of guessing.
 
-**S1** All write-like WebDAV operations have destination paths strictly below the configured sharing root.
-**S2** No write, delete, rename, MOVE, or overwrite request targets a source root.
-**S3** Copy operations originate in verified source files and target app-owned unique destination names only.
-**S4** Cleanup only deletes folders demonstrably created by this application, never the sharing root itself.
-**S5** A public link is produced only for a complete and verified share, not for partial copies.
-**S6** Retries remain idempotent or detect collisions; no duplicate overwrite of unrelated files.
-**S7** No upload of photos, videos or automatic FolderSync trigger in MVP.
-**S8** Uncertain mappings yield explicit ambiguity/missing results rather than silent substitution.
+`ShareFolders` and `ShareClient` enforce the path rules directly before each request, not only the user interface.
 
-All invariants should be enforced in the repository/adapter boundary, not only UI controls. Prefer allowlisted operations and safe path types over scattered string-based checks.
+## Credentials and data
 
-### Feasibility to validate early
+- Settings and share records are encrypted with AES-GCM and a key in the Android Keystore. Backups are disabled, because the key cannot be restored on another device.
+- A saved password is never shown again. Leaving the field empty keeps it.
+- Only `https://` addresses are accepted, and redirects are not followed.
+- Error details contain only the request method and a status or error type. Passwords, addresses, file names and links are not logged.
+- Previews in My links are loaded from the user's server and kept in memory only.
 
-- Android intent URI lifetime and reliable extraction of metadata on Samsung Gallery/other galleries.
-- Nextcloud managed-instance WebDAV COPY, PROPFIND, MKCOL, DELETE scoped to destination, and OCS public share creation.
-- Whether server-side COPY is allowed from source to destination with chosen account permissions.
-- Preview/metadata performance at scale.
-- Error handling on interrupted COPY or mismatched account rights.
-
-No API integration has been verified against the target IONOS instance yet; this document describes the design, not an implemented or proven capability.
+**Known limit:** the app password gives access to the whole account. The rules above are enforced by the app, not by the server.

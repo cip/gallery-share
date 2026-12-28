@@ -62,6 +62,26 @@ android {
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
+/** Packs the license texts into the app, which shows them in the settings. */
+abstract class CopyLicenses : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val texts: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() = texts.forEach { it.copyTo(output.file(it.name).get().asFile, overwrite = true) }
+}
+
+androidComponents.onVariants { variant ->
+    val licenses = tasks.register<CopyLicenses>("copy${variant.name.replaceFirstChar(Char::uppercase)}Licenses") {
+        texts.from(rootProject.file("LICENSE"), rootProject.file("THIRD_PARTY_LICENSES.txt"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(licenses, CopyLicenses::output)
+}
+
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")

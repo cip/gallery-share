@@ -27,6 +27,14 @@ class SettingsLaunchTest {
         assertEquals(SharesActivity::class.java.name, launcher?.component?.className)
     }
 
+    @Test fun appContainsItsLicenses() {
+        fun text(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
+        assertTrue("Apache License" in text("LICENSE") && "OkHttp" in text("THIRD_PARTY_LICENSES.txt"))
+        ActivityScenario.launch<SettingsActivity>(Intent(context, SettingsActivity::class.java)).use { scenario ->
+            scenario.onActivity { it.findViewById<View>(R.id.licenses).performClick() }
+        }
+    }
+
     @Test fun settingsOpenAndReturn() {
         ActivityScenario.launch<SettingsActivity>(Intent(context, SettingsActivity::class.java)).use { scenario ->
             scenario.onActivity {
