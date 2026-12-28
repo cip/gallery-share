@@ -1,7 +1,34 @@
 <resources>
-    <!-- The page background reaches behind the status bar, so its icons must be dark. -->
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
+    <!-- values-night replaces this with the dark platform theme. -->
+    <style name="PlatformTheme" parent="@android:style/Theme.Material.Light.NoActionBar" />
+
+    <!-- The page background reaches behind the status bar, so its icons must contrast with it. -->
+    <style name="AppTheme" parent="PlatformTheme">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowLightStatusBar">@bool/light_page</item>
         <item name="android:statusBarColor">?android:attr/colorBackground</item>
+    </style>
+
+    <!-- Keeps the gallery visible, dimmed, behind the sheet. -->
+    <style name="AppTheme.Sheet">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.5</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="PrimaryButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:background">@drawable/button_primary</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/on_accent</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="SecondaryButton" parent="PrimaryButton">
+        <item name="android:background">@drawable/button_secondary</item>
+        <item name="android:textColor">@color/accent</item>
     </style>
 </resources>

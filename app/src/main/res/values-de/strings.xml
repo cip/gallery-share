@@ -1,25 +1,5 @@
 <resources>
-    <string name="check_photos">Ausgewählte Fotos prüfen</string>
-    <string name="show_details">Details und Einstellungen</string>
-    <string name="hide_details">Details ausblenden</string>
-    <string name="setup_needed">Richte zuerst Nextcloud ein: Tippe auf „Details und Einstellungen“.</string>
-    <string name="missing_photos">Nicht in deinen Fotoordnern gefunden: %1$d. Starte deine Synchronisierung und prüfe dann erneut.</string>
-    <string name="unresolved">Einige Fotos ließen sich nicht eindeutig zuordnen. Den Grund findest du in den Details.</string>
-    <string name="compare_content">Fotoinhalte vergleichen</string>
-    <string name="compare_now">Herunterladen und vergleichen</string>
-    <string name="download_consent">Für diese Prüfung bis zu 64 MiB aus Nextcloud laden? Das kann mobile Daten verbrauchen. Es können mehrere Dateien mit gleichem Namen und gleicher Größe dabei sein. Die App vergleicht die Inhalte nur im Arbeitsspeicher, speichert keine Fotos und ändert nichts in Nextcloud.</string>
-    <string name="check_progress">Foto %1$d von %2$d wird geprüft…</string>
     <string name="stopping">Wird nach dem aktuellen Schritt beendet…</string>
-    <string name="cancelled">Prüfung abgebrochen. Du kannst sie erneut starten.</string>
-    <string name="comparison_summary">%1$d von %2$d Fotos haben genau eine passende Datei. Es wurde nichts geteilt.</string>
-    <string name="content_match">Genau eine Datei stimmt in Größe und Inhalt überein.</string>
-    <string name="content_duplicate">Mehrere identische Dateien gefunden. Prüfe deine Fotoordner.</string>
-    <string name="content_different">Gleicher Dateiname, aber andere Größe oder anderer Inhalt. Vielleicht wurde das Foto bearbeitet.</string>
-    <string name="content_missing">Nicht in den eingetragenen Ordnern gefunden. Prüfe die Ordner oder starte deine Synchronisierung und versuche es erneut.</string>
-    <string name="content_size_unknown">Die Dateigröße ist unbekannt, deshalb ist kein sicherer Vergleich möglich.</string>
-    <string name="content_limit">Grenze von 64 MiB erreicht. Wähle weniger oder kleinere Fotos aus.</string>
-    <string name="content_denied">Nextcloud hat den Zugriff verweigert. Prüfe dein Konto und die Berechtigungen.</string>
-    <string name="content_failure">Der Vergleich konnte nicht abgeschlossen werden. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="installed_version">Version %1$s (%2$d)</string>
     <string name="password">Nextcloud-App-Passwort</string>
     <string name="keep_password">Leer lassen, um das gespeicherte Passwort zu behalten</string>
@@ -32,8 +12,6 @@
     <string name="share_folder">Share-Ordner außerhalb deiner Fotoordner, z. B. /GalleryShare</string>
     <string name="save_failed">Deine Eingaben sind in Ordnung, konnten auf diesem Gerät aber nicht sicher gespeichert werden. Versuche es erneut.</string>
     <string name="create_link">Link erstellen</string>
-    <string name="link_explainer">Kopiert die Fotos in deiner Nextcloud und erstellt einen Link. Jeder mit dem Link kann sie ansehen und herunterladen. Dein Handy lädt dafür keine Fotos hoch oder herunter. Die Kopien sind unveränderte Originale, auch mit Standortdaten, falls vorhanden.</string>
-    <string name="link_setup">Öffne „Details und Einstellungen“, dann „Nextcloud-Einstellungen“, und trage deine Fotoordner und einen Share-Ordner ein.</string>
     <string name="link_copying">Foto %1$d von %2$d wird in Nextcloud kopiert…</string>
     <string name="link_checking">Fotos werden in Nextcloud gesucht…</string>
     <string name="link_publishing">Link wird erstellt…</string>
@@ -97,7 +75,6 @@
     <string name="subfolders_unavailable">Dieser Server erlaubt keine Suche in Unterordnern. Gefunden werden nur Fotos direkt in den eingetragenen Ordnern. Trage deshalb den genauen Ordner ein.</string>
     <string name="link_ambiguous">Mehrfach in Nextcloud gefunden:\n%1$s\nBehalte nur eines davon oder trage in den Nextcloud-Einstellungen einen genaueren Fotoordner ein.</string>
     <string name="link_same_name">Mehrere ausgewählte Fotos haben denselben Namen: %1$s. Teile sie in getrennten Links.</string>
-    <string name="check_scope">Diese Zusatzprüfungen suchen nur direkt in deinen Fotoordnern, nicht in Unterordnern. „Link erstellen“ berücksichtigt auch Unterordner.</string>
     <string name="share_folder_title">Share-Ordner</string>
     <string name="use_folder">Ordner verwenden</string>
     <string name="use_anyway">Trotzdem verwenden</string>
@@ -117,28 +94,6 @@
     <string name="check_connection">Verbindung prüfen</string>
     <string name="forgotten">Die Einstellungen wurden aus der App entfernt.</string>
     <string name="nextcloud_settings">Nextcloud-Einstellungen</string>
-    <string name="check_again">Erneut prüfen</string>
-    <string name="d_name">Name</string>
-    <string name="d_size">Größe</string>
-    <string name="d_folder">Ordner</string>
-    <string name="d_bytes">lesbarer Inhalt</string>
-    <string name="d_none">nichts</string>
-    <string name="d_photo">Foto %1$d • Vorhanden: %2$s</string>
-    <string name="d_denied">Keine Berechtigung, dieses Foto zu lesen. Wähle es in der Galerie erneut aus.</string>
-    <string name="d_unreadable">Das Foto konnte nicht vollständig gelesen werden oder ist größer als 128 MiB.</string>
-    <string name="d_invalid">Ein Fotoordner oder dieser Dateiname ist ungültig.</string>
-    <string name="d_ambiguous">In mehreren Fotoordnern gefunden.</string>
-    <string name="d_size_ok">Größe stimmt überein</string>
-    <string name="d_size_bad">Größe fehlt oder ist anders</string>
-    <string name="d_hash_ok">Prüfsumme stimmt überein</string>
-    <string name="d_hash_bad">Prüfsumme ist anders</string>
-    <string name="d_hash_other">Nextcloud hat nur eine andere Art von Prüfsumme</string>
-    <string name="d_hash_none">Nextcloud hat keine Prüfsumme</string>
-    <string name="d_hash_failed">Prüfsumme konnte nicht geprüft werden</string>
-    <plurals name="selected_count">
-        <item quantity="one">%1$d Foto ausgewählt</item>
-        <item quantity="other">%1$d Fotos ausgewählt</item>
-    </plurals>
     <plurals name="link_ready">
         <item quantity="one">Link für %1$d Foto ist fertig. Du kannst ihn jetzt senden.</item>
         <item quantity="other">Link für %1$d Fotos ist fertig. Du kannst ihn jetzt senden.</item>
@@ -148,4 +103,13 @@
         <item quantity="other">%1$s · %2$d Fotos</item>
     </plurals>
     <string name="readme_text"># Gallery Share\n\nHier legt die App Gallery Share Kopien von Fotos ab, deren Link du verschickt hast. Jeder Link hat einen eigenen Unterordner. Deine Originale bleiben in deinen Fotoordnern.\n\n- Um einen Link zu beenden und seine Kopien zu löschen, nutze **Meine Links** in der App.\n- Löschst du hier einen Unterordner, funktioniert sein Link nicht mehr.\n- Lege hier keine eigenen Dateien ab und gib diesen Ordner nicht selbst frei.\n- Nimm diesen Ordner von deiner Foto-Synchronisierung aus. Sonst können die Kopien in deiner Galerie auftauchen.\n\nAn der versteckten Datei `.gallery-share.json` erkennt die App, dass dieser Ordner ihr gehört.\n\nMehr zur App: https://github.com/cip/gallery-share\n</string>
+    <string name="link_explainer">Jeder mit dem Link kann die Originalfotos ansehen und herunterladen, auch mit Standortdaten, falls vorhanden.</string>
+    <string name="link_setup">Tippe auf das Zahnrad und trage deine Fotoordner und einen Share-Ordner ein.</string>
+    <string name="set_up">Nextcloud einrichten</string>
+    <string name="try_again">Erneut versuchen</string>
+    <string name="more_photos">+%1$d</string>
+    <plurals name="share_title">
+        <item quantity="one">%1$d Foto teilen</item>
+        <item quantity="other">%1$d Fotos teilen</item>
+    </plurals>
 </resources>

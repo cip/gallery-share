@@ -1,0 +1,7 @@
+<resources>
+    <color name="accent">#1565C0</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="sheet">#FFFFFF</color>
+    <color name="thumbnail">#E3E7EC</color>
+    <bool name="light_page">true</bool>
+</resources>
